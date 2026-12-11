@@ -1,101 +1,99 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SYSTEM: Presentation Builder</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="styles.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#131513">
+  <title>AuraSlide Studio</title>
+  <link rel="icon" href="assets/aura.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="assets/embedded.js"></script>
+  <script defer src="slide-styles.js"></script>
+  <script defer src="library.js"></script>
+  <script defer src="presenter.js"></script>
+  <script defer src="script.js"></script>
 </head>
 <body>
-
-    <aside class="sidebar-left">
-        <div class="panel-header">
-            <span><i class="fas fa-layer-group"></i> QUEST LOG</span>
-            <span class="system-badge" id="slide-count-badge">1</span>
-        </div>
-        <div class="slides-container" id="slidesList">
-            </div>
-        <button class="action-btn glow-effect" onclick="addNewSlide()">
-            <i class="fas fa-plus"></i> NEW SLIDE
-        </button>
-    </aside>
-
-    <main class="preview-stage">
-        <div class="system-status">STATUS: EDITING // PREVIEW MODE</div>
-        <div id="previewWrapper" class="preview-wrapper">
-            <div id="previewCard" class="route-card"></div>
-        </div>
-    </main>
-
-    <aside class="sidebar-right">
-        
-        <input type="file" id="imgUpload" accept="image/*" style="display: none;" onchange="handleImageUpload(this)">
-
-        <div class="section-title">SLIDE PROPERTIES</div>
-
-        <div class="form-group">
-            <label>TITLE</label>
-            <input type="text" id="inpTitle" class="input-system" placeholder="Enter title..." oninput="updateSlideData()">
-        </div>
-
-        <div class="divider"></div>
-
-        <label class="section-title">ELEMENTS</label>
-        <div class="toolbar">
-            <button class="tool-btn" onclick="insertTag('h2')"><i class="fas fa-heading"></i> H2</button>
-            <button class="tool-btn" onclick="insertTag('p')"><i class="fas fa-paragraph"></i> Text</button>
-            <button class="tool-btn" onclick="insertTag('ul')"><i class="fas fa-list"></i> List</button>
-            <button class="tool-btn" onclick="insertTag('code')"><i class="fas fa-code"></i> Code</button>
-            <button class="tool-btn" onclick="triggerImageUpload()"><i class="fas fa-image"></i> Upload</button>
-            <button class="tool-btn" onclick="insertTag('hr')"><i class="fas fa-minus"></i> Line</button>
-        </div>
-
-        <div class="form-group">
-            <label>SOURCE CODE (HTML)</label>
-            <textarea id="inpContent" class="input-system" placeholder="Editor content..." oninput="updateSlideData()"></textarea>
-        </div>
-
-        <div class="divider"></div>
-
-        <div class="section-title" style="color: #fff; margin-top: 10px;">SYSTEM CONFIGURATION</div>
-        
-        <div class="form-group">
-            <label>THEME ACCENT COLOR</label>
-            <input type="color" id="cfgAccent" class="input-color" value="#7b2cbf" onchange="updateSystemSettings()">
-        </div>
-
-        <div class="form-group two-col">
-            <div>
-                <label>OUTER BG COLOR</label>
-                <input type="color" id="cfgBg" class="input-color" value="#0b0c15" onchange="updateSystemSettings()">
-            </div>
-            <div>
-                <label>INNER CARD BG</label>
-                <input type="color" id="cfgCardBg" class="input-color" value="#121420" onchange="updateSystemSettings()">
-            </div>
-        </div>
-
-        <div class="form-group">
-            <label>RESOLUTION (Width x Height)</label>
-            <div class="two-col">
-                <input type="number" id="cfgW" class="input-system" value="1920" placeholder="W" onchange="updateSystemSettings()">
-                <input type="number" id="cfgH" class="input-system" value="1080" placeholder="H" onchange="updateSystemSettings()">
-            </div>
-        </div>
-
-        <div class="export-section">
-            <div class="section-title">SYSTEM ACTIONS</div>
-            <button class="btn-export secondary" onclick="generateAndExport()">
-                <i class="fas fa-dungeon"></i> INITIALIZE PRESENTATION
-            </button>
-        </div>
-    </aside>
-
-    <div id="toast" class="toast">
-        <i class="fas fa-check-circle"></i> <span id="toastMsg">Action Complete</span>
+  <header class="app-header">
+    <a class="brand" href="index.html" aria-label="AuraSlide Studio home">
+      <img src="assets/aura.svg" width="34" height="34" alt="">
+      <span>AuraSlide <small>Studio</small></span>
+    </a>
+    <div class="project">
+      <input id="deck-name" aria-label="Deck name" maxlength="100" spellcheck="false">
+      <span id="save-status" class="save-status" role="status"><i></i> Saved locally</span>
     </div>
-
-    <script src="script.js"></script>
+    <div class="header-actions">
+      <div class="button-group history">
+        <button class="icon-button" data-action="undo" title="Undo · Ctrl+Z" aria-label="Undo"><i data-icon="undo"></i></button>
+        <button class="icon-button" data-action="redo" title="Redo · Ctrl+Shift+Z" aria-label="Redo"><i data-icon="redo"></i></button>
+      </div>
+      <button class="button export-button" data-action="export" aria-label="Export"><i data-icon="download"></i><span>Export</span></button>
+      <button class="button primary" data-action="present"><i data-icon="play"></i><span>Present</span></button>
+    </div>
+  </header>
+  <nav class="toolbar" aria-label="Studio tools">
+    <button class="tool active" data-action="design"><i data-icon="sliders"></i><span>Design</span></button>
+    <button class="tool" data-action="content"><i data-icon="type"></i><span>Content</span></button>
+    <span class="toolbar-divider"></span>
+    <button class="tool" data-action="templates"><i data-icon="grid"></i><span>Templates</span></button>
+    <button class="tool" data-action="image"><i data-icon="image"></i><span>Image</span></button>
+    <button class="tool" data-action="deck" aria-label="Deck settings"><i data-icon="ratio"></i><span>Deck settings</span></button>
+    <button class="icon-button toolbar-help" data-action="help" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><i data-icon="help"></i></button>
+  </nav>
+  <main class="workspace">
+    <aside class="filmstrip" aria-label="Slides">
+      <div class="sidebar-heading">
+        <h2>Slides <span id="slide-count" class="pill"></span></h2>
+        <button class="icon-button" data-action="reorder" title="Reorder slides" aria-label="Reorder slides" aria-pressed="false"><i data-icon="reorder"></i></button>
+      </div>
+      <ol id="slide-list" class="slide-list"></ol>
+      <div class="filmstrip-footer"><button class="button new-slide" data-action="add"><i data-icon="plus"></i> New slide <kbd>N</kbd></button></div>
+    </aside>
+    <section class="stage" aria-label="Slide canvas">
+      <div class="stage-header">
+        <div><span class="stage-dot"></span><span id="canvas-label"></span></div>
+        <button class="icon-button" data-action="focus" aria-label="Toggle focus mode" title="Toggle focus mode" aria-pressed="false"><i data-icon="expand"></i></button>
+      </div>
+      <div id="canvas-viewport" class="canvas-viewport">
+        <div id="canvas-mount" class="canvas-mount"></div>
+      </div>
+      <div class="stage-footer">
+        <div class="stage-pages">
+          <button class="icon-button" data-action="previous" title="Previous slide" aria-label="Previous slide"><i data-icon="left"></i></button>
+          <span id="stage-page"></span>
+          <button class="icon-button" data-action="next" title="Next slide" aria-label="Next slide"><i data-icon="right"></i></button>
+        </div>
+        <div class="stage-zoom" aria-label="Zoom">
+          <button class="icon-button" data-action="zoom-out" aria-label="Zoom out"><i data-icon="minus"></i></button>
+          <button class="zoom-value" data-action="zoom-fit" id="zoom-value" title="Fit slide to canvas"></button>
+          <button class="icon-button" data-action="zoom-in" aria-label="Zoom in"><i data-icon="plus"></i></button>
+        </div>
+      </div>
+      <div class="notes">
+        <button data-action="notes" id="notes-toggle" aria-expanded="false" aria-controls="notes-field"><i data-icon="note"></i> Speaker notes <span id="notes-preview"></span><i class="notes-arrow" data-icon="up"></i></button>
+        <textarea id="notes-field" placeholder="Add private notes for this slide…" aria-label="Speaker notes" hidden></textarea>
+      </div>
+    </section>
+    <aside class="inspector" aria-label="Slide inspector">
+      <div class="sidebar-heading"><h2><i data-icon="sliders"></i> Inspector</h2><span class="inspector-index" id="inspector-index"></span></div>
+      <div class="inspector-tabs" role="group" aria-label="Inspector views">
+        <button data-action="design" aria-pressed="true">Design</button>
+        <button data-action="content" aria-pressed="false">Content</button>
+      </div>
+      <div id="inspector-body" class="inspector-body"></div>
+    </aside>
+  </main>
+  <dialog id="studio-dialog" class="studio-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-head">
+      <div><h2 id="dialog-title"></h2><p id="dialog-description"></p></div>
+      <button class="icon-button" data-action="close-dialog" aria-label="Close dialog"><i data-icon="close"></i></button>
+    </div>
+    <div id="dialog-body" class="dialog-body"></div>
+  </dialog>
+  <dialog id="present-dialog" class="present-dialog" aria-label="Slideshow"></dialog>
+  <input type="file" id="image-file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden>
+  <input type="file" id="project-file" accept=".json,application/json" hidden>
+  <div class="toast" id="toast" role="status"></div>
 </body>
 </html>

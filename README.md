@@ -1,0 +1,27 @@
+# AuraSlide Studio
+
+AuraSlide is a browser-based presentation editor. Open `index.html` directly or serve the folder with any static web server. No account, network connection, package installation, or build is required.
+
+The opening deck, **Signal / Noise**, demonstrates five slide compositions. Open **Templates** to search nine editable starter decks. You can open one as a new project or insert its slides into your current deck.
+
+## Editing
+
+- Choose from nine layouts, ten themes, and seven artwork patterns. Set a deck-wide theme, customize a slide’s colors, or upload your own images.
+- Edit the title, caption, and HTML body in the inspector. Add speaker notes below the canvas. The Metrics layout accepts three callouts. The Chart layout draws up to five horizontal bars from non-negative values. The Gallery layout supports three images.
+- Drag slides to reorder them or use the reorder buttons in the filmstrip. Use Undo or Redo to recover recent changes.
+- Change the slide format in **Deck settings**. Widescreen, classic, square, portrait, and custom dimensions are available.
+
+AuraSlide autosaves the active deck in the current browser. Export an editable project file to keep additional copies or move a deck to a different browser. To reopen one, use **Templates → Open project**.
+
+## Presenting and sharing
+
+- **Present** starts on the selected slide. Navigate with the arrow keys or the slide picker, set an autoplay interval, or annotate with a pen, highlighter, and laser pointer. In-app presentation keeps annotations on their respective slides until playback ends.
+- **Interactive HTML** creates one offline file with slide navigation, fonts, and artwork embedded. The export dialog lets you opt in to sharing speaker notes.
+- **Print / Save as PDF** opens a print layout with one slide per page at the deck’s aspect ratio.
+- **Editable project** downloads a `.aura.json` file. Older AuraSlide slide arrays with `title`, `content`, and `notes` also import.
+
+## Source
+
+The editor, slide renderer, and presenter are plain HTML, CSS, and JavaScript. After changing a bundled image or font, run `node tools/embed-assets.mjs` to update the files used by offline HTML export. The bundled Manrope and Space Grotesk fonts ship with their licenses in `assets/`.
+
+The original Signal / Noise cover is in `assets/signal.webp`. It was generated with the built-in ImageGen tool using a prompt for a wide, black composition with open space on the left and a tightly pleated chartreuse torus on the right. The slide title and caption are editable text placed over the artwork.

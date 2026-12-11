@@ -1,569 +1,798 @@
-// ===== DATA STRUCTURE =====
-let slides = [
-    {
-        id: 1,
-        title: "SYSTEM INITIALIZATION",
-        content: `<p>Welcome, Player.</p>
-<ul>
-  <li>Daily Quest: Presentation Design</li>
-  <li>Reward: Professional Output</li>
-  <li>Penalty: None</li>
-</ul>`,
-        notes: "Intro slide"
-    }
-];
-let currentSlideIndex = 0;
+'use strict';
 
-// ===== SYSTEM CONFIGURATION (NEW) =====
-let config = {
-    accent: '#7b2cbf',
-    bgOuter: '#0b0c15',
-    bgInner: '#121420',
-    width: 1920,
-    height: 1080
+const {
+  palettes, layouts, templates, dimensions, transitions, arts, escape, pad, icon, layoutIcon,
+  own, safeColor, newSlide, fromTemplate, normalizeProject, slideTheme, renderSlide,
+} = Aura;
+
+const $ = selector => document.querySelector(selector);
+const workspace = $('.workspace');
+const slideList = $('#slide-list');
+const inspector = $('#inspector-body');
+const mount = $('#canvas-mount');
+const viewport = $('#canvas-viewport');
+const studioDialog = $('#studio-dialog');
+const dialogBody = $('#dialog-body');
+const presentDialog = $('#present-dialog');
+const notesField = $('#notes-field');
+const imageFile = $('#image-file');
+const projectFile = $('#project-file');
+const storeKey = 'auraslide.studio.v1';
+const past = [];
+const future = [];
+const currentSlide = () => project.slides[current];
+const textOf = (slide) => slide.title.replace(/\s+/g, ' ').trim() || 'Untitled slide';
+const i = name => '<i data-icon="' + name + '">' + icon(name) + '</i>';
+const pressed = value => ' aria-pressed="' + Boolean(value) + '"';
+const option = (value, title, selected) => '<option value="' + escape(value) + '"' + (value === selected ? ' selected' : '') + '>' + escape(title) + '</option>';
+const action = (name, label, symbol, className = 'button', attributes = '') =>
+  '<button type="button" class="' + className + '" data-action="' + name + '"' + attributes + '>' + (symbol ? i(symbol) : '') + escape(label) + '</button>';
+
+let project = fromTemplate();
+let current = 0;
+let panel = 'design';
+let zoom = 1;
+let isReordering = false;
+let imageTarget;
+let dragId;
+let typing;
+let cleanupPlayer;
+let initialNotice;
+let saveTimer;
+let toastTimer;
+
+const style = document.createElement('style');
+style.textContent = auraSlideStyles + presenterStyles;
+document.head.append(style);
+
+try {
+  const saved = JSON.parse(localStorage.getItem(storeKey));
+  if (saved) {
+    project = normalizeProject(saved.project);
+    current = Number.isInteger(saved.current) ? Math.max(0, Math.min(saved.current, project.slides.length - 1)) : 0;
+  }
+} catch {
+  initialNotice = 'The previous draft could not be restored.';
+}
+
+function toast(message) {
+  const node = $('#toast');
+  node.textContent = message;
+  node.classList.add('visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => node.classList.remove('visible'), 2800);
+}
+
+function flushSave() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  const status = $('#save-status');
+  try {
+    localStorage.setItem(storeKey, JSON.stringify({ project, current }));
+    status.innerHTML = '<i></i> Saved locally';
+    delete status.dataset.error;
+  } catch {
+    status.innerHTML = '<i></i> Local save unavailable';
+    status.dataset.error = '';
+  }
+}
+
+function queueSave() {
+  clearTimeout(saveTimer);
+  $('#save-status').innerHTML = '<i></i> Saving…';
+  saveTimer = setTimeout(flushSave, 200);
+}
+
+function commit(nextProject, nextIndex = current, group = '') {
+  const now = Date.now();
+  if (!group || typing?.name !== group || now - typing.time > 900) {
+    past.push({ project, current });
+    if (past.length > 60) past.shift();
+  }
+  typing = group ? { name: group, time: now } : undefined;
+  future.length = 0;
+  project = nextProject;
+  current = nextIndex;
+  queueSave();
+}
+
+function updateSlide(changes, group, index = current) {
+  const slides = project.slides.slice();
+  const slide = slides[index];
+  if (Object.entries(changes).every(([key, value]) => slide[key] === value)) return false;
+  slides[index] = { ...slide, ...changes };
+  commit({ ...project, slides }, current, group);
+  return true;
+}
+
+function historyStep(source, destination) {
+  if (!source.length) return;
+  destination.push({ project, current });
+  ({ project, current } = source.pop());
+  typing = undefined;
+  queueSave();
+  refresh();
+}
+
+function renderHistory() {
+  $('[data-action=undo]').disabled = !past.length;
+  $('[data-action=redo]').disabled = !future.length;
+}
+
+function renderThumbnail(index) {
+  return '<span class="slide-thumbnail" aria-hidden="true" inert>' + renderSlide(project.slides[index], project, index) + '</span>';
+}
+
+function renderList() {
+  slideList.style.setProperty('--thumb-ratio', Math.max(.75, Math.min(3, project.width / project.height)));
+  $('#slide-count').textContent = project.slides.length;
+  slideList.innerHTML = project.slides.map((slide, index) => {
+    const title = escape(textOf(slide));
+    const selected = index === current;
+    const order = isReordering ? '<div class="slide-reorder">' +
+      action('move-up', '', 'up', 'icon-button', ' data-index="' + index + '" aria-label="Move slide ' + (index + 1) + ' earlier"' + (index === 0 ? ' disabled' : '')) +
+      action('move-down', '', 'down', 'icon-button', ' data-index="' + index + '" aria-label="Move slide ' + (index + 1) + ' later"' + (index === project.slides.length - 1 ? ' disabled' : '')) + '</div>' : '';
+    return '<li class="slide-item' + (selected ? ' current' : '') + '" data-slide-id="' + escape(slide.id) + '" draggable="true">' +
+      '<span class="slide-number" aria-hidden="true">' + pad(index + 1) + '</span>' +
+      '<button class="slide-select" data-action="select" data-index="' + index + '" aria-current="' + (selected ? 'true' : 'false') + '" aria-label="Slide ' + (index + 1) + ', ' + title + '">' +
+      renderThumbnail(index) + '<span class="thumb-name">' + title + '</span></button>' +
+      action('slide-menu', '', 'more', 'icon-button thumb-more', ' data-index="' + index + '" aria-label="Actions for slide ' + (index + 1) + '" title="Slide actions"') +
+      order + '</li>';
+  }).join('');
+}
+
+function updateThumbnail() {
+  const button = $('.slide-item.current .slide-select');
+  if (!button) return;
+  button.querySelector('.slide-thumbnail').outerHTML = renderThumbnail(current);
+  button.querySelector('.thumb-name').textContent = textOf(currentSlide());
+  button.setAttribute('aria-label', 'Slide ' + (current + 1) + ', ' + textOf(currentSlide()));
+}
+
+function resizeCanvas() {
+  const box = mount.firstElementChild;
+  if (!box) return;
+  const style = getComputedStyle(mount);
+  const width = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const height = viewport.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  const ratio = project.width / project.height;
+  box.style.width = Math.max(1, Math.min(width, height * ratio, 1300) * zoom) + 'px';
+  $('#zoom-value').textContent = zoom === 1 ? 'Fit' : Math.round(zoom * 100) + '%';
+}
+
+function renderNotes() {
+  const notes = currentSlide().notes;
+  if (notesField.value !== notes) notesField.value = notes;
+  $('#notes-preview').textContent = notes.split(/\r?\n/, 1)[0];
+}
+
+function renderStage() {
+  mount.innerHTML = renderSlide(currentSlide(), project, current);
+  const ratio = { wide: '16:9', classic: '4:3', square: '1:1', portrait: '4:5', custom: project.width + ' × ' + project.height };
+  $('#canvas-label').textContent = 'Canvas / ' + ratio[project.ratio];
+  $('#stage-page').textContent = pad(current + 1) + ' / ' + pad(project.slides.length);
+  $('#inspector-index').textContent = 'SLIDE ' + pad(current + 1);
+  $('[data-action=previous]').disabled = current === 0;
+  $('[data-action=next]').disabled = current === project.slides.length - 1;
+  renderNotes();
+  resizeCanvas();
+}
+
+function selectSlide(index, focus = false) {
+  if (index < 0 || index >= project.slides.length || index === current) return;
+  typing = undefined;
+  current = index;
+  renderList();
+  renderInspector();
+  renderStage();
+  const item = $('.slide-item.current');
+  item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (focus) item.querySelector('.slide-select').focus({ preventScroll: true });
+  queueSave();
+}
+
+function field(label, name, value, attributes = '') {
+  return '<label class="field">' + label + '<input data-field="' + name + '" value="' + escape(value) + '" ' + attributes + '></label>';
+}
+
+function textarea(label, name, value, attributes = '') {
+  const id = 'slide-field-' + name;
+  return '<div class="field"><label for="' + id + '">' + label + '</label><textarea id="' + id + '" data-field="' + name + '" ' + attributes + '>' +
+    escape(value) + '</textarea></div>';
+}
+
+function heading(title, side = '') {
+  return '<div class="section-heading"><h3>' + title + '</h3>' + side + '</div>';
+}
+
+function designPanel(slide) {
+  const layoutButtons = Object.entries(layouts).map(([key, title]) =>
+    '<button class="layout-option" data-action="layout" data-value="' + key + '"' + pressed(slide.layout === key) + '>' + layoutIcon(key) + title + '</button>').join('');
+  const active = slide.theme || project.theme;
+  const paletteButtons = Object.entries(palettes).map(([key, palette]) => {
+    const label = escape(palette.name);
+    return '<button class="palette-option" data-action="theme" data-value="' + key + '" aria-label="' + label + ' theme" title="' + label + '" style="--swatch:' + palette.bg + ';--swatch-ink:' + palette.accent + '"' +
+      pressed(active === key) + '>' + (active === key ? icon('check') : '') + '</button>';
+  }).join('');
+  const colors = slideTheme(slide, project);
+  const gallerySlots = ['image2','image3'].map((slot, index) =>
+    '<div class="inspector-actions gallery-slot">' + action('image', (slide[slot] ? 'Replace image ' : 'Add image ') + (index + 2), 'image', 'button', ' data-value="' + slot + '"') +
+    (slide[slot] ? action('remove-image', 'Remove', 'trash', 'button', ' data-value="' + slot + '"') : '') + '</div>').join('');
+  return '<section class="inspector-section">' + heading('Layout', '<small>' + Object.keys(layouts).length + ' layouts</small>') +
+    '<div class="layout-grid">' + layoutButtons + '</div></section>' +
+    '<section class="inspector-section">' + heading('Slide theme', '<small>' + escape(palettes[active].name) + '</small>') +
+    '<div class="palette-grid">' + paletteButtons + '</div><div class="inspector-actions">' +
+    action('use-deck-theme', 'Use deck theme', '', 'button', slide.theme || Object.keys(slide.colors).length ? '' : ' disabled') +
+    action('apply-theme', 'Apply to deck') + '</div></section>' +
+    '<section class="inspector-section">' + heading('Artwork', action('image', slide.image ? 'Replace image' : 'Upload image', '', 'section-link')) +
+    '<label class="section-select">Pattern<select data-setting="art">' + Object.entries(arts).map(([key, title]) => option(key, title, slide.art)).join('') + '</select></label>' +
+    (slide.image ? '<div class="inspector-actions">' + action('remove-image', 'Remove image', 'trash') + '</div>' : '') +
+    (slide.layout === 'gallery' ? gallerySlots : '') + '</section>' +
+    '<section class="inspector-section"><details' + (Object.keys(slide.colors).length ? ' open' : '') + '><summary>Custom colors</summary><div class="color-fields">' +
+    field('Background', 'bg', colors.bg, 'type="color"') + field('Text', 'ink', colors.ink, 'type="color"') + field('Accent', 'accent', colors.accent, 'type="color"') +
+    '</div>' + action('reset-colors', 'Reset colors', '', 'button', Object.keys(slide.colors).length ? '' : ' disabled') + '</details></section>';
+}
+
+const snippets = {
+  Heading: '<h2>Section heading</h2>\n', Text: '<p>Your text here.</p>\n',
+  List: '<ul>\n  <li>List item</li>\n</ul>\n', Quote: '<blockquote>Quoted text.</blockquote>\n',
+  Code: '<pre><code>Code goes here</code></pre>\n', Rule: '<hr>\n',
 };
 
-// ===== INITIALIZATION =====
-window.onload = function() {
-    renderSlidesList();
-    loadSlideToEditor();
-    updateSystemSettings(); // Apply initial defaults
-};
-
-// ===== CORE FUNCTIONS =====
-function renderSlidesList() {
-    const container = document.getElementById('slidesList');
-    container.innerHTML = '';
-    document.getElementById('slide-count-badge').innerText = slides.length;
-
-    slides.forEach((slide, index) => {
-        const isActive = index === currentSlideIndex ? 'active' : '';
-        
-        const el = document.createElement('div');
-        el.className = `slide-thumb ${isActive}`;
-        el.innerHTML = `
-            <div class="slide-num">LEVEL ${index + 1}</div>
-            <div class="slide-title">${slide.title || 'Untitled'}</div>
-            <div class="slide-preview">${getPreviewText(slide.content)}</div>
-            <div class="thumb-actions">
-                <i class="fas fa-copy icon-btn duplicate" title="Duplicate"></i>
-                <i class="fas fa-trash icon-btn delete" title="Delete"></i>
-            </div>
-        `;
-        
-        const duplicateBtn = el.querySelector('.duplicate');
-        const deleteBtn = el.querySelector('.delete');
-
-        duplicateBtn.addEventListener('click', (e) => duplicateSlide(index, e));
-        deleteBtn.addEventListener('click', (e) => deleteSlide(index, e));
-
-        el.onclick = (e) => {
-            if (!e.target.classList.contains('icon-btn')) {
-                currentSlideIndex = index;
-                renderSlidesList();
-                loadSlideToEditor();
-            }
-        };
-        
-        container.appendChild(el);
-    });
+function contentPanel(slide) {
+  const metrics = [0, 1, 2].map(index => {
+    const entry = slide.metrics[index] || { value: '', label: '' };
+    return '<div class="metric-fields">' +
+      field('Value ' + (index + 1), 'metric-' + index + '-value', entry.value, 'maxlength="20"') +
+      field('Label ' + (index + 1), 'metric-' + index + '-label', entry.label, 'maxlength="70"') + '</div>';
+  }).join('');
+  const chart = Array.from({ length: 5 }, (_, index) => {
+    const entry = slide.chart[index] || { value: '', label: '' };
+    return '<div class="metric-fields">' +
+      field('Value ' + (index + 1), 'chart-' + index + '-value', entry.value, 'type="number" min="0" step="any"') +
+      field('Label ' + (index + 1), 'chart-' + index + '-label', entry.label, 'maxlength="70"') + '</div>';
+  }).join('');
+  return '<section class="inspector-section">' + heading('Slide text') +
+    field('Eyebrow', 'label', slide.label, 'maxlength="140" placeholder="Optional section label"') +
+    textarea('Title', 'title', slide.title, 'rows="2" maxlength="300" placeholder="Slide title"') +
+    textarea('Caption', 'caption', slide.caption, 'rows="2" maxlength="500" placeholder="Optional caption"') +
+    field('Footer', 'footer', slide.footer, 'maxlength="140" placeholder="Optional footer label"') +
+    (slide.image ? field('Image description', 'imageAlt', slide.imageAlt, 'maxlength="200" placeholder="Describe informative images"') : '') +
+    (slide.layout === 'gallery' && slide.image2 ? field('Image 2 description', 'image2Alt', slide.image2Alt, 'maxlength="200"') : '') +
+    (slide.layout === 'gallery' && slide.image3 ? field('Image 3 description', 'image3Alt', slide.image3Alt, 'maxlength="200"') : '') +
+    '</section>' +
+    (slide.layout === 'metrics' ? '<section class="inspector-section">' + heading('Metrics') + metrics + '</section>' : '') +
+    (slide.layout === 'chart' ? '<section class="inspector-section">' + heading('Chart data') + '<p class="content-hint">Enter up to five non-negative values.</p>' + chart + '</section>' : '') +
+    '<section class="inspector-section">' + heading('HTML body', i('code')) +
+    '<div class="snippet-toolbar">' + Object.keys(snippets).map(key => action('snippet', key, '', 'button', ' data-value="' + key + '"')).join('') + '</div>' +
+    '<p class="content-hint">Add formatted text, lists, links, and code.</p>' +
+    textarea('Source', 'body', slide.body, 'rows="7" placeholder="<p>Start writing here.</p>"') + '</section>';
 }
 
-function getPreviewText(content) {
-    const rawContent = content || '';
-    const textOnly = rawContent.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-    return textOnly.substring(0, 40) + (textOnly.length > 40 ? '...' : '');
+function renderInspector() {
+  const isDesign = panel === 'design';
+  for (const button of document.querySelectorAll('.inspector-tabs [data-action], .toolbar [data-action=design], .toolbar [data-action=content]')) {
+    const active = button.dataset.action === panel;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', active);
+  }
+  inspector.innerHTML = isDesign ? designPanel(currentSlide()) : contentPanel(currentSlide());
 }
 
-function loadSlideToEditor() {
-    const slide = slides[currentSlideIndex];
-    document.getElementById('inpTitle').value = slide.title;
-    document.getElementById('inpContent').value = slide.content;
-    updatePreview();
+function refresh() {
+  if ($('#deck-name').value !== project.name) $('#deck-name').value = project.name;
+  renderList();
+  renderStage();
+  renderInspector();
+  renderHistory();
 }
 
-function updateSlideData() {
-    const slide = slides[currentSlideIndex];
-    slide.title = document.getElementById('inpTitle').value;
-    slide.content = document.getElementById('inpContent').value;
-    
-    // Update List Title for active thumb
-    const activeThumb = document.querySelector('.slide-thumb.active .slide-title');
-    if(activeThumb) activeThumb.innerText = slide.title;
-    
-    updatePreview();
+function afterEdit() {
+  updateThumbnail();
+  renderStage();
+  renderHistory();
 }
 
-// ===== SYSTEM SETTINGS UPDATE =====
-function updateSystemSettings() {
-    // 1. Get Values
-    config.accent = document.getElementById('cfgAccent').value;
-    config.bgOuter = document.getElementById('cfgBg').value;
-    config.bgInner = document.getElementById('cfgCardBg').value;
-    
-    // 2. Parse Resolution
-    let w = parseInt(document.getElementById('cfgW').value) || 1920;
-    let h = parseInt(document.getElementById('cfgH').value) || 1080;
-    config.width = w;
-    config.height = h;
-
-    // 3. Apply to CSS Variables in Preview
-    const r = document.documentElement.style;
-    r.setProperty('--preview-accent', config.accent);
-    r.setProperty('--preview-bg-outer', config.bgOuter);
-    r.setProperty('--preview-bg-inner', config.bgInner);
-    r.setProperty('--accent-primary', config.accent); 
-    r.setProperty('--accent-glow', config.accent);
-
-    // 4. Apply Aspect Ratio to Preview Wrapper
-    document.getElementById('previewWrapper').style.aspectRatio = `${w} / ${h}`;
-    
-    // 5. Update Borders
-    const els = document.querySelectorAll('.slide-thumb.active, .route-card');
-    els.forEach(el => el.style.borderColor = config.accent);
+function showPanel(name, focusTitle = false) {
+  if (workspace.classList.contains('is-focused')) toggleFocus();
+  panel = name;
+  renderInspector();
+  if (focusTitle) $('[data-field=title]').focus();
+  else if (matchMedia('(max-width: 700px)').matches) $('.inspector').scrollIntoView({ block: 'start' });
 }
 
-function updatePreview() {
-    const slide = slides[currentSlideIndex];
-    const preview = document.getElementById('previewCard');
-    
-    preview.innerHTML = `
-        <h1>${slide.title || 'Untitled'}</h1>
-        <div class="slide-body">
-            ${slide.content || '<p style="color: #666; font-style: italic;">[Empty Slot]</p>'}
-        </div>
-    `;
+function insertSlide() {
+  if (project.slides.length >= 200) { toast('This deck has reached 200 slides.'); return; }
+  const slides = project.slides.slice();
+  const index = current + 1;
+  slides.splice(index, 0, newSlide({ title: 'Untitled slide', layout: 'blank' }));
+  commit({ ...project, slides }, index);
+  refresh();
+  $('.slide-item.current').scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  toast('Slide added');
 }
 
-// ===== SLIDE ACTIONS =====
-function addNewSlide() {
-    slides.push({
-        id: Date.now(),
-        title: "NEW QUEST",
-        content: "<p>Enter mission details...</p>",
-        notes: ""
-    });
-    currentSlideIndex = slides.length - 1;
-    renderSlidesList();
-    loadSlideToEditor();
-    showToast("New Level Added");
+function duplicateSlide(index) {
+  if (project.slides.length >= 200) { toast('This deck has reached 200 slides.'); return; }
+  const slides = project.slides.slice();
+  slides.splice(index + 1, 0, newSlide(project.slides[index]));
+  commit({ ...project, slides }, index + 1);
+  refresh();
+  $('.slide-item.current').scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  toast('Slide duplicated');
 }
 
-function duplicateSlide(index, event) {
-    event.stopPropagation();
-    const originalSlide = slides[index];
-    const newSlide = {
-        id: Date.now(),
-        title: originalSlide.title + " (Copy)",
-        content: originalSlide.content,
-        notes: originalSlide.notes
-    };
-    slides.splice(index + 1, 0, newSlide);
-    currentSlideIndex = index + 1;
-    renderSlidesList();
-    loadSlideToEditor();
-    showToast("Level Duplicated");
+function removeSlide(index) {
+  if (project.slides.length === 1) return;
+  const slides = project.slides.filter((slide, position) => position !== index);
+  const nextIndex = current > index ? current - 1 : Math.min(current, slides.length - 1);
+  commit({ ...project, slides }, nextIndex);
+  refresh();
+  $('.slide-item.current .slide-select').focus({ preventScroll: true });
+  toast('Slide deleted · Undo available');
 }
 
-function deleteSlide(index, event) {
-    event.stopPropagation();
-    if (slides.length <= 1) {
-        showToast("Cannot destroy the last level!");
+function moveSlide(index, target) {
+  if (index === target || index < 0 || target < 0 || target >= project.slides.length) return;
+  const slides = project.slides.slice();
+  const [slide] = slides.splice(index, 1);
+  slides.splice(target, 0, slide);
+  const active = currentSlide().id;
+  commit({ ...project, slides }, slides.findIndex(entry => entry.id === active));
+  refresh();
+  slideList.children[target].querySelector('.slide-select').focus({ preventScroll: true });
+  toast('Slide moved to position ' + (target + 1));
+}
+
+function toggleFocus() {
+  const focused = workspace.classList.toggle('is-focused');
+  $('[data-action=focus]').setAttribute('aria-pressed', focused);
+  resizeCanvas();
+}
+
+function openDialog(title, description, markup, wide = false) {
+  $('#dialog-title').textContent = title;
+  $('#dialog-description').textContent = description;
+  dialogBody.innerHTML = markup;
+  studioDialog.classList.toggle('wide', wide);
+  if (!studioDialog.open) studioDialog.showModal();
+  studioDialog.scrollTop = 0;
+}
+
+function dialogOption(name, label, description, symbol, attributes = '') {
+  return '<button class="dialog-option" data-action="' + name + '"' + attributes + '>' +
+    i(symbol) + '<span>' + escape(label) + '<small>' + escape(description) + '</small></span>' + i('right') + '</button>';
+}
+
+function showTemplates() {
+  openDialog('Template gallery', 'Start with an editable design.', '<div class="template-search">' + i('search') +
+    '<input id="template-search" type="search" placeholder="Search by name or category" aria-label="Search templates"></div><div class="template-grid" id="template-grid"></div>' +
+    '<div class="dialog-actions">' + action('blank-deck', 'Start blank', 'plus') + action('import', 'Open project', 'folder') + '</div>', true);
+  renderTemplates('');
+  $('#template-search').focus();
+}
+
+function renderTemplates(query) {
+  const matches = templates.filter(template => (template.name + ' ' + template.type).toLowerCase().includes(query.trim().toLowerCase()));
+  $('#template-grid').innerHTML = matches.map(template => {
+    const sample = fromTemplate(template);
+    return '<button class="template-card" data-action="use-template" data-value="' + template.id + '"><span class="template-preview" aria-hidden="true" inert>' +
+      renderSlide(sample.slides[0], sample, 0) + '</span><span class="template-copy">' + escape(template.name) + '<small>' + escape(template.type) + '</small></span></button>';
+  }).join('') || '<p class="dialog-hint">No matching templates.</p>';
+}
+
+function installProject(replacement) {
+  commit(replacement, 0);
+  studioDialog.close();
+  refresh();
+  slideList.scrollTop = 0;
+  slideList.scrollLeft = 0;
+  toast('Deck opened · Undo available');
+}
+
+function showTemplateChoice(template) {
+  openDialog(template.name, 'Open this template as a new deck or add its slides to the current deck.',
+    dialogOption('template-replace', 'Open as new deck', 'You can undo this to return to your current deck.', 'folder', ' data-value="' + template.id + '"') +
+    dialogOption('template-append', 'Add slides to this deck', 'Insert the template after the selected slide.', 'plus', ' data-value="' + template.id + '"') +
+    '<div class="dialog-actions">' + action('templates', 'Back to templates') + '</div>');
+  $('[data-action=template-replace]').focus();
+}
+
+function appendTemplate(template) {
+  const imported = fromTemplate(template);
+  if (project.slides.length + imported.slides.length > 200) { toast('Adding this template would exceed 200 slides.'); return; }
+  const slides = project.slides.slice();
+  const index = current + 1;
+  slides.splice(index, 0, ...imported.slides.map(slide => ({ ...slide, theme: slide.theme || imported.theme })));
+  commit({ ...project, slides }, index);
+  studioDialog.close();
+  refresh();
+  $('.slide-item.current').scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  toast('Template slides added');
+}
+
+function showDeckSettings() {
+  const ratioOptions = { wide: 'Widescreen · 16:9', classic: 'Classic · 4:3', square: 'Square · 1:1', portrait: 'Portrait · 4:5', custom: 'Custom' };
+  const select = (label, key, choices) => '<label class="field">' + label + '<select data-deck="' + key + '">' +
+    Object.entries(choices).map(([value, title]) => option(value, title, project[key])).join('') + '</select></label>';
+  openDialog('Deck settings', 'Set the canvas, base theme, and playback transition.',
+    select('Canvas format', 'ratio', ratioOptions) +
+    '<div class="size-fields"' + (project.ratio === 'custom' ? '' : ' hidden') + '>' +
+    '<label class="field">Width (px)<input type="number" data-deck="width" min="160" max="8000" value="' + project.width + '"></label>' +
+    '<label class="field">Height (px)<input type="number" data-deck="height" min="160" max="8000" value="' + project.height + '"></label></div>' +
+    select('Base theme', 'theme', Object.fromEntries(Object.entries(palettes).map(([key, value]) => [key, value.name]))) +
+    select('Slide transition', 'transition', transitions) +
+    '<div class="dialog-actions">' + action('close-dialog', 'Done', 'check', 'button primary') + '</div>');
+}
+
+function showSlideMenu(index) {
+  const entry = ' data-index="' + index + '"';
+  openDialog('Slide ' + pad(index + 1), textOf(project.slides[index]),
+    dialogOption('duplicate', 'Duplicate slide', 'Insert a copy after this slide.', 'copy', entry) +
+    dialogOption('move-up', 'Move earlier', 'Swap with the preceding slide.', 'up', entry + (index === 0 ? ' disabled' : '')) +
+    dialogOption('move-down', 'Move later', 'Swap with the following slide.', 'down', entry + (index === project.slides.length - 1 ? ' disabled' : '')) +
+    dialogOption('delete', 'Delete slide', 'You can restore it with Undo.', 'trash', entry + (project.slides.length === 1 ? ' disabled' : '')));
+}
+
+function showHelp() {
+  const shortcuts = [
+    ['New slide', 'N'], ['Previous or next slide', '← / →'], ['Undo', 'Ctrl / ⌘ + Z'],
+    ['Redo', 'Ctrl / ⌘ + Shift + Z'], ['Present from this slide', 'P'],
+    ['Focus mode', 'F'], ['Open shortcuts', '?'], ['Exit presentation or dialog', 'Esc'],
+  ];
+  openDialog('Keyboard shortcuts', '', '<dl class="shortcut-list">' +
+    shortcuts.map(([label, keys]) => '<div><dt>' + label + '</dt><dd><kbd>' + keys + '</kbd></dd></div>').join('') + '</dl>');
+}
+
+function playerData({ start = 0, includeNotes = true, embed = false } = {}) {
+  const resolveImage = embed ? src => auraAssets[src] || src : undefined;
+  const playerIcons = ['left','right','expand','close','pen','marker','pointer','trash','note'];
+  return {
+    title: project.name.trim() || 'Untitled deck', start, ratio: project.width / project.height,
+    transition: project.transition, hasNotes: includeNotes,
+    icons: Object.fromEntries(playerIcons.map(name => [name, icon(name)])),
+    slides: project.slides.map((slide, index) => ({
+      title: textOf(slide), notes: includeNotes ? slide.notes : '',
+      html: renderSlide(slide, project, index, { resolveImage }),
+    })),
+  };
+}
+
+function present() {
+  cleanupPlayer?.();
+  presentDialog.showModal();
+  cleanupPlayer = startAuraPlayer(presentDialog, playerData({ start: current }), () => presentDialog.close());
+}
+
+function showExport() {
+  openDialog('Export deck', 'Choose how you want to share or keep working on this deck.',
+    '<label class="field export-notes"><span><input id="export-notes" type="checkbox"> Include speaker notes in presentation HTML</span></label>' +
+    dialogOption('download-html', 'Interactive HTML', 'Open and present offline in a browser.', 'play') +
+    dialogOption('print', 'Print / Save as PDF', 'Print one slide per page from your browser.', 'download') +
+    dialogOption('download-project', 'Editable project', 'Save a JSON copy to open again in AuraSlide.', 'folder'));
+}
+
+function filename() {
+  return (project.name.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').slice(0, 80).replace(/[. ]+$/, '') || 'AuraSlide');
+}
+
+function download(contents, type, extension) {
+  const url = URL.createObjectURL(new Blob([contents], { type }));
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename() + extension;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function fontCss() {
+  return '@font-face{font-family:Manrope;font-weight:400 800;src:url(' + auraAssets['assets/manrope.woff2'] +
+    ') format("woff2")}@font-face{font-family:"Space Grotesk";font-weight:400 700;src:url(' +
+    auraAssets['assets/space-grotesk.woff2'] + ') format("woff2")}';
+}
+
+function exportHtml() {
+  const data = playerData({ includeNotes: $('#export-notes').checked, embed: true });
+  const encoded = JSON.stringify(data).replace(/</g, '\\u003c');
+  const html = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>' + escape(data.title) + '</title><!--\n' + auraFontLicenses + '\n--><style>' + fontCss() + auraSlideStyles + presenterStyles + '</style><body class="standalone">' +
+    '<script>(' + startAuraPlayer.toString() + ')(document.body,' + encoded + ');<' + '/script></body></html>';
+  download(html, 'text/html;charset=utf-8', '.html');
+  studioDialog.close();
+  toast('Presentation exported');
+}
+
+function printDeck() {
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) { toast('Allow pop-ups to open the print preview.'); return; }
+  const data = playerData({ includeNotes: false, embed: true });
+  const width = +(data.ratio >= 1 ? 250 : 250 * data.ratio).toFixed(2);
+  const height = +(data.ratio <= 1 ? 250 : 250 / data.ratio).toFixed(2);
+  const printCss = '@page{size:' + width + 'mm ' + height + 'mm;margin:0}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}' +
+    'body{margin:0;background:#151715}.print-bar{padding:10px;color:#fff;font:14px system-ui;text-align:center}.print-bar button{padding:7px 12px}' +
+    '.aura-slide{width:min(100%,' + width + 'mm);margin:0 auto 8px}@media print{.print-bar{display:none}.aura-slide{margin:0;width:' + width +
+    'mm;height:' + height + 'mm;aspect-ratio:auto;break-after:page}.aura-slide:last-child{break-after:auto}}';
+  printWindow.document.open();
+  printWindow.document.write('<!doctype html><html lang="en"><meta charset="utf-8"><title>' + escape(data.title) + '</title><style>' +
+    fontCss() + auraSlideStyles + printCss + '</style><body><div class="print-bar"><button id="print">Print / Save as PDF</button></div>' +
+    data.slides.map(slide => slide.html).join('') + '</body></html>');
+  printWindow.document.close();
+  printWindow.document.querySelector('#print').addEventListener('click', () => printWindow.print());
+  studioDialog.close();
+}
+
+function loadImage(file) {
+  const { targetId, slot } = imageTarget ?? { targetId: currentSlide().id, slot: 'image' };
+  if (!file) return;
+  if (!/^image\/(?:png|jpeg|webp|gif|avif)$/i.test(file.type) || file.size > 16 * 1024 * 1024) {
+    toast('Choose a PNG, JPEG, WebP, GIF, or AVIF under 16 MB.');
+    return;
+  }
+  const image = new Image();
+  const url = URL.createObjectURL(file);
+  image.onload = () => {
+    URL.revokeObjectURL(url);
+    const index = project.slides.findIndex(slide => slide.id === targetId);
+    if (index < 0) { toast('The target slide was removed.'); return; }
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1, 1800 / Math.max(image.naturalWidth, image.naturalHeight));
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    let data = canvas.toDataURL('image/webp', .86);
+    if (data.length > 2_000_000) data = canvas.toDataURL('image/webp', .65);
+    if (data.length > 2_000_000 || data === 'data:,') { toast('This image could not be resized.'); return; }
+    updateSlide({ [slot]: data, [slot + 'Alt']: '' }, '', index);
+    refresh();
+    toast('Image added');
+  };
+  image.onerror = () => { URL.revokeObjectURL(url); toast('This image could not be opened.'); };
+  image.src = url;
+}
+
+function insertSnippet(name) {
+  const node = $('[data-field=body]');
+  node.setRangeText(snippets[name], node.selectionStart, node.selectionEnd, 'end');
+  node.dispatchEvent(new Event('input', { bubbles: true }));
+  node.focus();
+}
+
+function editField(event) {
+  const target = event.target;
+  const key = target.dataset.field;
+  if (target.id === 'template-search') { renderTemplates(target.value); return; }
+  if (target.id === 'deck-name') {
+    commit({ ...project, name: target.value }, current, 'deck-name');
+    renderHistory();
+    return;
+  }
+  if (target === notesField) {
+    if (updateSlide({ notes: target.value }, 'notes')) { renderNotes(); renderHistory(); }
+    return;
+  }
+  if (!key || target.type === 'color') return;
+  let changes = { [key]: target.value };
+  if (key.startsWith('metric-') || key.startsWith('chart-')) {
+    const [group, index, part] = key.split('-');
+    const collection = group === 'metric' ? 'metrics' : 'chart';
+    const values = Array.from({ length: group === 'metric' ? 3 : 5 }, (_, position) => ({ value: '', label: '', ...currentSlide()[collection][position] }));
+    values[index][part] = target.value;
+    changes = { [collection]: values };
+  }
+  if (updateSlide(changes, key)) afterEdit();
+}
+
+function changeSetting(event) {
+  const target = event.target;
+  const { deck, field: key, setting } = target.dataset;
+  if (target.type === 'color' && safeColor(target.value) && ['bg','ink','accent'].includes(key)) {
+    updateSlide({ colors: { ...currentSlide().colors, [key]: target.value } });
+    const reset = $('[data-action=reset-colors]');
+    if (reset) reset.disabled = false;
+    const useDeck = $('[data-action=use-deck-theme]');
+    if (useDeck) useDeck.disabled = false;
+    afterEdit();
+  } else if (setting === 'art' && own(arts, target.value)) {
+    updateSlide({ art: target.value });
+    afterEdit();
+  } else if (deck) {
+    const value = target.value;
+    let changes = { [deck]: value };
+    if (deck === 'width' || deck === 'height') {
+      const next = Number(value);
+      if (!Number.isFinite(next) || next < 160 || next > 8000) {
+        target.value = project[deck];
+        toast('Enter a dimension between 160 and 8000 px.');
         return;
+      }
+      changes[deck] = Math.round(next);
+      target.value = changes[deck];
     }
-    if(confirm("Destroy this level?")) {
-        slides.splice(index, 1);
-        if (currentSlideIndex >= slides.length) {
-            currentSlideIndex = slides.length - 1;
-        }
-        renderSlidesList();
-        loadSlideToEditor();
-        showToast("Level Destroyed");
+    if (deck === 'ratio' && own(dimensions, value)) [changes.width, changes.height] = dimensions[value];
+    commit({ ...project, ...changes });
+    dialogBody.querySelector('.size-fields').hidden = project.ratio !== 'custom';
+    dialogBody.querySelector('[data-deck=width]').value = project.width;
+    dialogBody.querySelector('[data-deck=height]').value = project.height;
+    refresh();
+  }
+}
+
+function handleAction(button) {
+  const { action: name, value, index } = button.dataset;
+  switch (name) {
+    case 'undo': historyStep(past, future); break;
+    case 'redo': historyStep(future, past); break;
+    case 'design': case 'content': showPanel(name); break;
+    case 'templates': showTemplates(); break;
+    case 'use-template': showTemplateChoice(templates.find(entry => entry.id === value)); break;
+    case 'template-replace': installProject(fromTemplate(templates.find(entry => entry.id === value))); break;
+    case 'template-append': appendTemplate(templates.find(entry => entry.id === value)); break;
+    case 'blank-deck':
+      openDialog('Start a blank deck', 'You can undo this to return to your current deck.', '<div class="dialog-actions">' +
+        action('confirm-blank', 'Create blank deck', 'plus', 'button primary') + action('templates', 'Back to templates') + '</div>');
+      break;
+    case 'confirm-blank': installProject({ ...fromTemplate(), name: 'Untitled deck', slides: [newSlide()] }); break;
+    case 'image': imageTarget = { targetId: currentSlide().id, slot: value || 'image' }; imageFile.click(); break;
+    case 'remove-image': {
+      const slot = value || 'image';
+      updateSlide({ [slot]: '', [slot + 'Alt']: '' });
+      refresh();
+      break;
     }
-}
-
-// ===== TOOLBAR HELPERS & IMAGE UPLOAD =====
-
-function insertContent(text) {
-    const textarea = document.getElementById('inpContent');
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const val = textarea.value;
-    textarea.value = val.substring(0, start) + text + val.substring(end);
-    updateSlideData();
-    textarea.focus();
-}
-
-function insertTag(type) {
-    let tag = "";
-    switch(type) {
-        case 'h2': tag = "<h2>Subheading</h2>\n"; break;
-        case 'p': tag = "<p>Text content goes here.</p>\n"; break;
-        case 'ul': tag = "<ul>\n  <li>Item 1</li>\n  <li>Item 2</li>\n</ul>\n"; break;
-        case 'code': tag = "<div class='code-block'>System.out.println('Hello');</div>\n"; break;
-        case 'hr': tag = "<hr>\n"; break;
+    case 'deck': showDeckSettings(); break;
+    case 'help': showHelp(); break;
+    case 'export': showExport(); break;
+    case 'download-html': exportHtml(); break;
+    case 'download-project':
+      download(JSON.stringify({ format: 'AuraSlide', version: 1, project }, null, 2), 'application/json', '.aura.json');
+      studioDialog.close();
+      toast('Project exported');
+      break;
+    case 'print': printDeck(); break;
+    case 'import': projectFile.click(); break;
+    case 'present': present(); break;
+    case 'close-dialog': studioDialog.close(); break;
+    case 'add': insertSlide(); break;
+    case 'select': selectSlide(+index, true); break;
+    case 'slide-menu': showSlideMenu(+index); break;
+    case 'duplicate': studioDialog.close(); duplicateSlide(+index); break;
+    case 'delete': studioDialog.close(); removeSlide(+index); break;
+    case 'previous': selectSlide(current - 1); break;
+    case 'next': selectSlide(current + 1); break;
+    case 'reorder':
+      isReordering = !isReordering;
+      button.setAttribute('aria-pressed', isReordering);
+      renderList();
+      break;
+    case 'move-up': case 'move-down':
+      if (studioDialog.open) studioDialog.close();
+      moveSlide(+index, +index + (name === 'move-up' ? -1 : 1));
+      break;
+    case 'focus': toggleFocus(); break;
+    case 'zoom-in': zoom = Math.min(2.5, +(zoom + .1).toFixed(1)); resizeCanvas(); break;
+    case 'zoom-out': zoom = Math.max(.3, +(zoom - .1).toFixed(1)); resizeCanvas(); break;
+    case 'zoom-fit': zoom = 1; resizeCanvas(); break;
+    case 'notes':
+      notesField.hidden = !notesField.hidden;
+      button.setAttribute('aria-expanded', !notesField.hidden);
+      if (!notesField.hidden) notesField.focus();
+      break;
+    case 'layout': case 'theme': {
+      if (name === 'layout') updateSlide({ layout: value });
+      else updateSlide({ theme: value, colors: {} });
+      refresh();
+      inspector.querySelector('[data-action="' + name + '"][data-value="' + value + '"]').focus();
+      break;
     }
-    insertContent(tag);
-}
-
-// --- IMAGE UPLOAD LOGIC ---
-function triggerImageUpload() {
-    document.getElementById('imgUpload').click();
-}
-
-function handleImageUpload(input) {
-    const file = input.files[0];
-    if (file) {
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            // Convert file to Base64 String
-            const base64Img = e.target.result;
-            // Create the IMG tag with style to prevent overflow
-            const imgTag = `<img src="${base64Img}" alt="Uploaded Image" style="max-width: 100%;">\n`;
-            insertContent(imgTag);
-            showToast("Image Uploaded");
-        };
-        reader.readAsDataURL(file);
+    case 'use-deck-theme': updateSlide({ theme: '', colors: {} }); refresh(); break;
+    case 'apply-theme': {
+      const theme = currentSlide().theme || project.theme;
+      commit({ ...project, theme, slides: project.slides.map(slide => ({ ...slide, theme: '' })) });
+      refresh();
+      toast(palettes[theme].name + ' applied to deck');
+      break;
     }
-    // Reset input so same file can be selected again
-    input.value = ''; 
+    case 'reset-colors': updateSlide({ colors: {} }); refresh(); break;
+    case 'snippet': insertSnippet(value); break;
+  }
 }
 
-function showToast(msg) {
-    const t = document.getElementById('toast');
-    document.getElementById('toastMsg').innerText = msg;
-    t.classList.add('show');
-    setTimeout(() => t.classList.remove('show'), 3000);
+for (const node of document.querySelectorAll('i[data-icon]')) node.innerHTML = icon(node.dataset.icon);
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-action]');
+  if (button && !button.disabled) handleAction(button);
+});
+document.addEventListener('input', editField);
+document.addEventListener('change', changeSetting);
+document.addEventListener('focusout', () => { typing = undefined; });
+window.addEventListener('pagehide', flushSave);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
+mount.addEventListener('dblclick', event => { if (!event.target.closest('a')) showPanel('content', true); });
+presentDialog.addEventListener('close', () => {
+  if (presentDialog.open) return;
+  cleanupPlayer?.();
+  cleanupPlayer = undefined;
+  presentDialog.replaceChildren();
+});
+imageFile.addEventListener('change', () => { loadImage(imageFile.files[0]); imageFile.value = ''; });
+projectFile.addEventListener('change', async () => {
+  const file = projectFile.files[0];
+  projectFile.value = '';
+  if (!file) return;
+  if (file.size > 25 * 1024 * 1024) { toast('Choose a project under 25 MB.'); return; }
+  try {
+    const replacement = normalizeProject(JSON.parse(await file.text()));
+    openDialog('Open project', replacement.name, '<p class="dialog-hint">You can undo this to return to your current deck.</p><div class="dialog-actions"></div>');
+    const confirm = document.createElement('button');
+    confirm.type = 'button';
+    confirm.className = 'button primary';
+    confirm.textContent = 'Open project';
+    confirm.addEventListener('click', () => installProject(replacement), { once: true });
+    dialogBody.querySelector('.dialog-actions').append(confirm);
+    confirm.focus();
+  } catch (error) {
+    toast(error instanceof SyntaxError ? 'This file is not valid JSON.' : error.message);
+  }
+});
+
+slideList.addEventListener('dragstart', event => {
+  const item = event.target.closest('[data-slide-id]');
+  if (!item || event.target.closest('.thumb-more')) { event.preventDefault(); return; }
+  dragId = item.dataset.slideId;
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('text/plain', dragId);
+});
+function clearDragTarget() {
+  $('.drag-target')?.classList.remove('drag-target');
 }
+slideList.addEventListener('dragover', event => {
+  const item = event.target.closest('[data-slide-id]');
+  if (!dragId || !item) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+  clearDragTarget();
+  item.classList.add('drag-target');
+});
+slideList.addEventListener('drop', event => {
+  const item = event.target.closest('[data-slide-id]');
+  if (!dragId || !item) return;
+  event.preventDefault();
+  moveSlide(project.slides.findIndex(slide => slide.id === dragId), project.slides.findIndex(slide => slide.id === item.dataset.slideId));
+  dragId = undefined;
+  clearDragTarget();
+});
+slideList.addEventListener('dragend', () => { dragId = undefined; clearDragTarget(); });
 
-// ===== THE EXPORTER =====
-function generateAndExport() {
-    const slidesJson = JSON.stringify(slides);
-    
-    const finalHtml = `<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>System Presentation</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&display=swap');
-        
-        :root {
-            --accent: ${config.accent};
-            --bg-outer: ${config.bgOuter};
-            --bg-inner: ${config.bgInner};
-        }
+document.addEventListener('keydown', event => {
+  if (presentDialog.open || studioDialog.open || event.altKey || event.isComposing) return;
+  const key = event.key.toLowerCase();
+  if ((event.ctrlKey || event.metaKey) && key === 'z') {
+    event.preventDefault();
+    if (event.shiftKey) historyStep(future, past);
+    else historyStep(past, future);
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && key === 'y') {
+    event.preventDefault();
+    historyStep(future, past);
+    return;
+  }
+  if (event.ctrlKey || event.metaKey || event.target.closest('input,textarea,select,[contenteditable],a')) return;
+  switch (key) {
+    case 'n': insertSlide(); break;
+    case 'arrowleft': selectSlide(current - 1, slideList.contains(event.target)); break;
+    case 'arrowright': selectSlide(current + 1, slideList.contains(event.target)); break;
+    case 'p': present(); break;
+    case 'f': toggleFocus(); break;
+    case '?': showHelp(); break;
+    default: return;
+  }
+  event.preventDefault();
+});
 
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        
-        body {
-            font-family: 'Rajdhani', 'Segoe UI', sans-serif;
-            background-color: var(--bg-outer);
-            background-image: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.05) 0%, var(--bg-outer) 100%);
-            height: 100vh;
-            color: #e0e0e0;
-            overflow: hidden;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
-
-        /* --- CANVAS --- */
-        #drawingCanvas {
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-            z-index: 50; pointer-events: none;
-        }
-        body.drawing-mode #drawingCanvas { pointer-events: auto; }
-        
-        body.mode-pen #drawingCanvas { cursor: crosshair; }
-        body.mode-marker #drawingCanvas { cursor: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="yellow" opacity="0.5"/></svg>') 10 10, auto; }
-        body.laser-active { cursor: none; }
-
-        /* --- SLIDE CARD --- */
-        .slide {
-            width: 90vw; 
-            max-width: ${config.width}px;
-            /* Ensure slide fits on screen vertically */
-            max-height: 95vh;
-            aspect-ratio: ${config.width} / ${config.height};
-            
-            background: var(--bg-inner);
-            border: 1px solid var(--accent);
-            box-shadow: 0 0 50px rgba(0,0,0,0.8), 0 0 20px var(--accent);
-            border-radius: 5px;
-            padding: 50px;
-            padding-bottom: 80px; /* Space for controls */
-            
-            display: none;
-            position: relative;
-            flex-direction: column;
-            
-            /* ALLOW SCROLLING */
-            overflow-y: auto;
-            
-            animation: fadeIn 0.6s ease;
-            backdrop-filter: blur(10px);
-            z-index: 20;
-        }
-
-        /* Custom Scrollbar for Presentation */
-        .slide::-webkit-scrollbar { width: 8px; }
-        .slide::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); }
-        .slide::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 4px; }
-        .slide::-webkit-scrollbar-thumb:hover { background: #fff; }
-
-        .slide.active { display: flex; }
-        @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
-
-        /* TYPOGRAPHY */
-        h1 { color: var(--accent); font-size: 3.5rem; text-transform: uppercase; border-bottom: 2px solid var(--accent); padding-bottom: 20px; margin-bottom: 30px; text-shadow: 0 0 10px var(--accent); letter-spacing: 2px; }
-        h2 { color: #00b4d8; font-size: 2rem; margin-top: 30px; margin-bottom: 15px; }
-        p { font-size: 1.4rem; line-height: 1.6; color: #d0d0d0; margin-bottom: 20px; }
-        li { font-size: 1.3rem; margin-bottom: 10px; color: #ccc; }
-        .code-block { background: #000; border: 1px solid #333; border-left: 4px solid #00b4d8; padding: 20px; font-family: monospace; color: #0f0; margin: 20px 0; font-size: 1.1rem; }
-        img { max-width: 100%; border: 1px solid var(--accent); box-shadow: 0 0 15px rgba(0,0,0,0.5); }
-
-        /* --- CONTROLS & UI --- */
-        .controls-overlay {
-            position: fixed; bottom: 30px; width: 100%;
-            display: flex; justify-content: center; align-items: center; gap: 20px;
-            z-index: 100; pointer-events: none;
-        }
-        .control-panel {
-            background: rgba(0,0,0,0.8); border: 1px solid #333;
-            padding: 10px 20px; border-radius: 50px;
-            pointer-events: auto; display: flex; align-items: center; gap: 12px;
-            box-shadow: 0 0 15px var(--accent);
-        }
-        .btn {
-            background: transparent; border: none; color: #888;
-            font-size: 18px; cursor: pointer; transition: 0.2s;
-            width: 36px; height: 36px; border-radius: 50%;
-            display: flex; align-items: center; justify-content: center;
-        }
-        .btn:hover { color: #fff; background: rgba(255,255,255,0.1); text-shadow: 0 0 5px #fff; }
-        
-        .btn.active-tool { color: var(--accent); text-shadow: 0 0 8px var(--accent); background: rgba(255, 255, 255, 0.1); }
-        .btn.active-pen { color: white; background: rgba(255, 0, 85, 0.5); }
-        .btn.active-marker { color: black; background: rgba(255, 255, 0, 0.8); }
-
-        .page-counter { color: var(--accent); font-weight: bold; font-size: 18px; font-family: monospace; }
-        
-        /* Tool Color Pickers in Bar */
-        .tool-color {
-            width: 25px; height: 25px; border: 2px solid #555; 
-            border-radius: 50%; padding: 0; background: none; cursor: pointer;
-            overflow: hidden;
-        }
-
-        /* RIGHT MENU */
-        .menu-toggle {
-            position: fixed; top: 30px; right: 30px; z-index: 1001;
-            background: rgba(0,0,0,0.8); border: 1px solid var(--accent);
-            color: var(--accent); padding: 10px; cursor: pointer;
-            border-radius: 5px; font-weight: bold; transition: 0.3s;
-        }
-        .menu-toggle:hover { background: var(--accent); color: white; }
-
-        .system-menu {
-            position: fixed; top: 0; right: -300px; width: 300px; height: 100%;
-            background: rgba(10,10,15, 0.95); border-left: 1px solid var(--accent);
-            z-index: 1000; transition: right 0.3s ease; padding: 80px 20px 20px 20px;
-            backdrop-filter: blur(5px); display: flex; flex-direction: column; gap: 10px;
-        }
-        .system-menu.open { right: 0; }
-        
-        .menu-item {
-            padding: 15px; border: 1px solid #333; background: rgba(0,0,0,0.5);
-            color: #aaa; cursor: pointer; transition: 0.2s; font-size: 14px;
-        }
-        .menu-item:hover { border-color: var(--accent); color: white; transform: translateX(-5px); }
-        .menu-item.active { background: var(--accent); color: white; border-color: var(--accent); }
-
-        /* LASER DOT */
-        .laser-dot {
-            width: 12px; height: 12px; background: #ff0055;
-            border-radius: 50%; position: absolute; pointer-events: none;
-            box-shadow: 0 0 10px #ff0055, 0 0 20px #ff0055;
-            display: none; z-index: 9999;
-        }
-
-    </style>
-</head>
-<body>
-    <div id="laser" class="laser-dot"></div>
-    <canvas id="drawingCanvas"></canvas>
-    
-    <button class="menu-toggle" onclick="toggleMenu()">
-        <i class="fas fa-bars"></i> MENU
-    </button>
-    
-    <div class="system-menu" id="sideMenu">
-        <h3 style="color:var(--accent); margin-bottom:10px; border-bottom:1px solid #333; padding-bottom:5px;">QUEST LOG</h3>
-        <div id="menuList"></div>
-    </div>
-
-    <div id="slideContainer"></div>
-
-    <div class="controls-overlay">
-        <div class="control-panel">
-            <button class="btn" onclick="prevSlide()"><i class="fas fa-chevron-left"></i></button>
-            <span class="page-counter" id="pgNum">1/1</span>
-            <button class="btn" onclick="nextSlide()"><i class="fas fa-chevron-right"></i></button>
-        </div>
-        
-        <div class="control-panel">
-            <button class="btn" id="btnLaser" onclick="toggleTool('laser')"><i class="fas fa-crosshairs"></i></button>
-            
-            <button class="btn" id="btnPen" onclick="toggleTool('pen')"><i class="fas fa-pen"></i></button>
-            <input type="color" id="penColor" class="tool-color" value="#ff0055" title="Pen Color">
-            
-            <button class="btn" id="btnMarker" onclick="toggleTool('marker')"><i class="fas fa-highlighter"></i></button>
-            <input type="color" id="markerColor" class="tool-color" value="#FFFF00" title="Marker Color">
-            
-            <button class="btn" onclick="clearCanvas()"><i class="fas fa-eraser"></i></button>
-            <button class="btn" onclick="toggleFull()"><i class="fas fa-expand"></i></button>
-        </div>
-    </div>
-
-    <script>
-        const slides = ${slidesJson};
-        let curr = 0;
-        
-        // Setup
-        const container = document.getElementById('slideContainer');
-        slides.forEach((s, i) => {
-            const div = document.createElement('div');
-            div.className = 'slide' + (i===0?' active':'');
-            div.innerHTML = \`<h1>\${s.title}</h1>\${s.content}\`;
-            container.appendChild(div);
-        });
-        
-        // Menu Setup
-        const menuList = document.getElementById('menuList');
-        function buildMenu() {
-            menuList.innerHTML = '';
-            slides.forEach((s, i) => {
-                const item = document.createElement('div');
-                item.className = 'menu-item' + (i === curr ? ' active' : '');
-                item.innerText = (i+1) + '. ' + (s.title || 'Untitled');
-                item.onclick = () => { curr = i; updateUI(); clearCanvas(); toggleMenu(); };
-                menuList.appendChild(item);
-            });
-        }
-        buildMenu();
-
-        function toggleMenu() { document.getElementById('sideMenu').classList.toggle('open'); }
-
-        function updateUI() {
-            document.getElementById('pgNum').innerText = (curr+1) + '/' + slides.length;
-            document.querySelectorAll('.slide').forEach((s,i) => {
-                s.className = 'slide' + (i===curr?' active':'');
-            });
-            buildMenu();
-        }
-
-        function nextSlide() { if(curr < slides.length-1) { curr++; updateUI(); clearCanvas(); } }
-        function prevSlide() { if(curr > 0) { curr--; updateUI(); clearCanvas(); } }
-        function toggleFull() { if(!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); }
-
-        // --- DRAWING LOGIC ---
-        const canvas = document.getElementById('drawingCanvas');
-        const ctx = canvas.getContext('2d');
-        let drawing = false;
-        let activeTool = null;
-        
-        function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
-        window.onresize = resize; resize();
-
-        function toggleTool(tool) {
-            if (activeTool === tool) {
-                activeTool = null;
-                document.body.className = '';
-            } else {
-                activeTool = tool;
-                document.body.className = ''; 
-                if (tool === 'pen') document.body.classList.add('drawing-mode', 'mode-pen');
-                if (tool === 'marker') document.body.classList.add('drawing-mode', 'mode-marker');
-                if (tool === 'laser') document.body.classList.add('laser-active');
-            }
-            updateButtonStates();
-        }
-
-        function updateButtonStates() {
-            document.querySelectorAll('.btn').forEach(b => b.classList.remove('active-tool', 'active-pen', 'active-marker'));
-            if (activeTool === 'laser') document.getElementById('btnLaser').classList.add('active-tool');
-            if (activeTool === 'pen') document.getElementById('btnPen').classList.add('active-pen');
-            if (activeTool === 'marker') document.getElementById('btnMarker').classList.add('active-marker');
-            document.getElementById('laser').style.display = (activeTool === 'laser') ? 'block' : 'none';
-        }
-
-        function clearCanvas() { ctx.clearRect(0,0,canvas.width, canvas.height); }
-
-        canvas.addEventListener('mousedown', e => { 
-            if(activeTool === 'pen' || activeTool === 'marker') { 
-                drawing=true; 
-                ctx.beginPath(); 
-                ctx.moveTo(e.clientX, e.clientY); 
-                
-                const penColor = document.getElementById('penColor').value;
-                const markerColor = document.getElementById('markerColor').value;
-
-                if (activeTool === 'pen') {
-                    ctx.globalCompositeOperation = 'source-over';
-                    ctx.lineCap = 'round';
-                    ctx.lineJoin = 'round';
-                    ctx.strokeStyle = penColor; 
-                    ctx.lineWidth = 4;
-                    ctx.shadowBlur = 0;
-                    ctx.globalAlpha = 1; // Pen is opaque
-                } else if (activeTool === 'marker') {
-                    // TRANSPARENT MARKER FIX
-                    ctx.globalCompositeOperation = 'source-over';
-                    ctx.lineCap = 'square'; // Highlighter style
-                    ctx.lineJoin = 'round';
-                    ctx.strokeStyle = markerColor; 
-                    ctx.lineWidth = 25; 
-                    ctx.shadowBlur = 0; // NO GLOW (Prevents opacity buildup)
-                    ctx.globalAlpha = 0.009; // VERY LOW OPACITY (Prevents blocking text)
-                }
-            } 
-        });
-
-        window.addEventListener('mouseup', () => drawing=false);
-        
-        canvas.addEventListener('mousemove', e => {
-            if(drawing && (activeTool === 'pen' || activeTool === 'marker')) {
-                ctx.lineTo(e.clientX, e.clientY); 
-                ctx.stroke();
-            }
-        });
-
-        window.addEventListener('mousemove', e => {
-            if(activeTool === 'laser') {
-                const laser = document.getElementById('laser');
-                laser.style.left = (e.clientX - 6) + 'px';
-                laser.style.top = (e.clientY - 6) + 'px';
-            }
-        });
-
-        document.addEventListener('keydown', e => {
-            if(e.key === 'ArrowRight') nextSlide();
-            if(e.key === 'ArrowLeft') prevSlide();
-        });
-    <\/script>
-</body>
-</html>`;
-
-    const blob = new Blob([finalHtml], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'System_Presentation.html';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    showToast("System Initialization Complete");
-}
+new ResizeObserver(resizeCanvas).observe(viewport);
+refresh();
+if (initialNotice) toast(initialNotice);
