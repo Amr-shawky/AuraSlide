@@ -14,6 +14,7 @@ const viewport = $('#canvas-viewport');
 const studioDialog = $('#studio-dialog');
 const dialogBody = $('#dialog-body');
 const bodyDialog = $('#body-dialog');
+const organizerDialog = $('#organizer-dialog');
 const presentDialog = $('#present-dialog');
 const notesField = $('#notes-field');
 const imageFile = $('#image-file');
@@ -35,7 +36,6 @@ let project = fromTemplate();
 let current = 0;
 let panel = 'design';
 let zoom = 1;
-let isReordering = false;
 let imageTarget;
 let dragId;
 let typing;
@@ -43,6 +43,26 @@ let cleanupPlayer;
 let initialNotice;
 let saveTimer;
 let toastTimer;
+
+const organizer = createSlideOrganizer(organizerDialog, {
+  getState: () => ({ project, current, canUndo: past.length > 0, canRedo: future.length > 0 }),
+  applySlides(slides) {
+    const remaining = new Set(slides.map(slide => slide.id));
+    const target = project.slides.slice(current).find(slide => remaining.has(slide.id))
+      ?? project.slides.slice(0, current).findLast(slide => remaining.has(slide.id));
+    const index = slides.findIndex(slide => slide.id === target.id);
+    commit({ ...project, slides }, index);
+    refresh();
+  },
+  openSlide(id) {
+    selectSlide(project.slides.findIndex(slide => slide.id === id), true);
+    $('.slide-item.current .slide-select')?.focus({ preventScroll: true });
+  },
+  stepHistory(direction) {
+    if (direction === 'undo') historyStep(past, future);
+    else historyStep(future, past);
+  },
+});
 
 const bodyEditor = createBodyEditor(bodyDialog, {
   renderPreview(body) {
@@ -155,15 +175,11 @@ function renderList() {
   slideList.innerHTML = project.slides.map((slide, index) => {
     const title = escape(textOf(slide));
     const selected = index === current;
-    const order = isReordering ? '<div class="slide-reorder">' +
-      action('move-up', '', 'up', 'icon-button', ' data-index="' + index + '" aria-label="Move slide ' + (index + 1) + ' earlier"' + (index === 0 ? ' disabled' : '')) +
-      action('move-down', '', 'down', 'icon-button', ' data-index="' + index + '" aria-label="Move slide ' + (index + 1) + ' later"' + (index === project.slides.length - 1 ? ' disabled' : '')) + '</div>' : '';
     return '<li class="slide-item' + (selected ? ' current' : '') + '" data-slide-id="' + escape(slide.id) + '" draggable="true">' +
       '<span class="slide-number" aria-hidden="true">' + pad(index + 1) + '</span>' +
       '<button class="slide-select" data-action="select" data-index="' + index + '" aria-current="' + (selected ? 'true' : 'false') + '" aria-label="Slide ' + (index + 1) + ', ' + title + '">' +
       renderThumbnail(index) + '<span class="thumb-name">' + title + '</span></button>' +
-      action('slide-menu', '', 'more', 'icon-button thumb-more', ' data-index="' + index + '" aria-label="Actions for slide ' + (index + 1) + '" title="Slide actions"') +
-      order + '</li>';
+      action('slide-menu', '', 'more', 'icon-button thumb-more', ' data-index="' + index + '" aria-label="Actions for slide ' + (index + 1) + '" title="Slide actions"') + '</li>';
   }).join('');
 }
 
@@ -606,7 +622,7 @@ function showHelp() {
   const shortcuts = [
     ['New slide', 'N'], ['Previous or next slide', '← / →'], ['Undo', 'Ctrl / ⌘ + Z'],
     ['Redo', 'Ctrl / ⌘ + Shift + Z'], ['Open Outline builder', 'O'], ['Edit slide body', 'E'], ['Present from this slide', 'P'],
-    ['Focus mode', 'F'], ['Open shortcuts', '?'], ['Exit presentation or dialog', 'Esc'],
+    ['Organize slides', 'S'], ['Focus mode', 'F'], ['Open shortcuts', '?'], ['Exit presentation or dialog', 'Esc'],
   ];
   openDialog('Keyboard shortcuts', '', '<dl class="shortcut-list">' +
     shortcuts.map(([label, keys]) => '<div><dt>' + label + '</dt><dd><kbd>' + keys + '</kbd></dd></div>').join('') + '</dl>');
@@ -847,11 +863,7 @@ function handleAction(button) {
     case 'delete': studioDialog.close(); removeSlide(+index); break;
     case 'previous': selectSlide(current - 1); break;
     case 'next': selectSlide(current + 1); break;
-    case 'reorder':
-      isReordering = !isReordering;
-      button.setAttribute('aria-pressed', isReordering);
-      renderList();
-      break;
+    case 'organize': organizer.open(); break;
     case 'move-up': case 'move-down':
       if (studioDialog.open) studioDialog.close();
       moveSlide(+index, +index + (name === 'move-up' ? -1 : 1));
@@ -965,7 +977,7 @@ document.addEventListener('keydown', event => {
     }
     return;
   }
-  if (presentDialog.open || studioDialog.open || bodyDialog.open || event.altKey || event.isComposing) return;
+  if (presentDialog.open || studioDialog.open || bodyDialog.open || organizerDialog.open || event.altKey || event.isComposing) return;
   const key = event.key.toLowerCase();
   if ((event.ctrlKey || event.metaKey) && key === 'z') {
     event.preventDefault();
@@ -983,6 +995,7 @@ document.addEventListener('keydown', event => {
     case 'n': insertSlide(); break;
     case 'o': showOutline(); break;
     case 'e': openBodyEditor(); break;
+    case 's': organizer.open(); break;
     case 'arrowleft': selectSlide(current - 1, slideList.contains(event.target)); break;
     case 'arrowright': selectSlide(current + 1, slideList.contains(event.target)); break;
     case 'p': present(); break;

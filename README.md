@@ -10,7 +10,7 @@ The opening deck, **Signal / Noise**, demonstrates five slide compositions. Open
 - Select **Edit body** above the slide canvas or press **E** to write in the visual editor. Format headings, lists, links, quotes, and code, or paste formatted text. Switch to **HTML source** for markup. Preview changes before applying them, then undo the whole edit with one step.
 - Choose from nine layouts, ten themes, and seven artwork patterns. Set a deck-wide theme, customize a slide’s colors, or upload your own images.
 - Edit the title and caption in the inspector. Add speaker notes below the canvas. The Metrics layout accepts three callouts. The Chart layout draws up to five horizontal bars from non-negative values. The Gallery layout supports three images.
-- Drag slides to reorder them or use the reorder buttons in the filmstrip. Use Undo or Redo to recover recent changes.
+- Open **Organize** in the filmstrip or press **S** to see the deck as a grid. Find slides by title, caption, or layout, then select several to move, duplicate, delete, or apply a theme in one step. Shift-click selects a range, and each batch action supports Undo and Redo. You can still drag single slides in the filmstrip.
 - Change the slide format in **Deck settings**. Widescreen, classic, square, portrait, and custom dimensions are available.
 
 AuraSlide autosaves the active deck in the current browser. Export an editable project file to keep additional copies or move a deck to a different browser. To reopen one, use **Templates → Open project**.

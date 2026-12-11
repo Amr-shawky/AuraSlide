@@ -14,6 +14,7 @@
   <script defer src="presenter.js"></script>
   <script defer src="vendor/squire-2.4.11.js"></script>
   <script defer src="body-editor.js"></script>
+  <script defer src="organizer.js"></script>
   <script defer src="script.js"></script>
 </head>
 <body>
@@ -49,7 +50,7 @@
     <aside class="filmstrip" aria-label="Slides">
       <div class="sidebar-heading">
         <h2>Slides <span id="slide-count" class="pill"></span></h2>
-        <button class="icon-button" data-action="reorder" title="Reorder slides" aria-label="Reorder slides" aria-pressed="false"><i data-icon="reorder"></i></button>
+        <button class="tool organize-trigger" data-action="organize" title="Organize slides · S" aria-label="Organize slides"><i data-icon="grid"></i><span>Organize</span></button>
       </div>
       <ol id="slide-list" class="slide-list"></ol>
       <div class="filmstrip-footer"><button class="button new-slide" data-action="add"><i data-icon="plus"></i> New slide <kbd>N</kbd></button></div>
@@ -164,6 +165,48 @@
         <button type="button" class="button" data-write="keep">Keep editing</button>
         <button type="button" class="button" data-write="discard">Discard</button>
       </div>
+    </div>
+  </dialog>
+  <dialog id="organizer-dialog" class="studio-dialog wide organizer-dialog" aria-labelledby="organizer-title">
+    <div class="dialog-head">
+      <div><h2 id="organizer-title">Slide organizer</h2><p>Reorder slides or edit several at once.</p></div>
+      <button type="button" class="icon-button" data-organizer="close" aria-label="Close organizer"><i data-icon="close"></i></button>
+    </div>
+    <div class="dialog-body organizer-body">
+      <div class="organizer-tools">
+        <label class="organizer-search">
+          <i data-icon="search"></i>
+          <input type="search" id="organizer-search" aria-label="Find slides" placeholder="Find by title, caption, or layout">
+        </label>
+        <button type="button" class="button" data-organizer="all">Select shown</button>
+        <button type="button" class="section-link" data-organizer="clear">Clear selection</button>
+        <div class="organizer-history" role="group" aria-label="History">
+          <button type="button" class="icon-button" data-organizer="undo" aria-label="Undo batch edit" title="Undo"><i data-icon="undo"></i></button>
+          <button type="button" class="icon-button" data-organizer="redo" aria-label="Redo batch edit" title="Redo"><i data-icon="redo"></i></button>
+        </div>
+      </div>
+      <div class="organizer-summary">
+        <span id="organizer-count" role="status"></span>
+        <span id="organizer-instruction">Drag to reorder. Shift-click to select a range.</span>
+      </div>
+      <ol id="organizer-grid" class="organizer-grid" aria-label="Deck slides"></ol>
+      <p id="organizer-empty" class="organizer-empty" hidden>No slides match your search.</p>
+      <div class="organizer-footer">
+        <div class="organizer-actions" role="group" aria-label="Selected slides">
+          <div class="organizer-move" role="group" aria-label="Move selected slides">
+            <button type="button" class="icon-button" data-organizer="earlier" aria-label="Move earlier" title="Move earlier"><i data-icon="up"></i></button>
+            <button type="button" class="icon-button" data-organizer="later" aria-label="Move later" title="Move later"><i data-icon="down"></i></button>
+          </div>
+          <button type="button" class="button" data-organizer="duplicate"><i data-icon="copy"></i> Duplicate</button>
+          <button type="button" class="button organizer-delete" data-organizer="delete"><i data-icon="trash"></i> Delete</button>
+        </div>
+        <div class="organizer-actions organizer-theme" role="group" aria-label="Apply theme to selected slides">
+          <select id="organizer-theme" aria-label="Theme for selected slides"></select>
+          <button type="button" class="button" data-organizer="theme">Apply theme</button>
+        </div>
+        <button type="button" class="button primary organizer-open" data-organizer="open">Open slide <i data-icon="right"></i></button>
+      </div>
+      <span class="organizer-feedback" id="organizer-feedback" role="status"></span>
     </div>
   </dialog>
   <dialog id="present-dialog" class="present-dialog" aria-label="Slideshow"></dialog>
