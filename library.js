@@ -2,6 +2,7 @@
 
 const Aura = (() => {
   const artwork = 'assets/signal.webp';
+  const slideLimit = 200;
   const palettes = {
     signal: { name: 'Signal', bg: '#141810', ink: '#f6f7e9', accent: '#d5fa73', art: 'rings', font: 'grotesk' },
     paper: { name: 'Paper', bg: '#f0ecde', ink: '#272719', accent: '#466044', art: 'paper', font: 'serif' },
@@ -28,6 +29,7 @@ const Aura = (() => {
     sliders: '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="var(--icon-fill, #20231f)"/><circle cx="15" cy="17" r="2" fill="var(--icon-fill, #20231f)"/>',
     type: '<path d="M5 7V4h14v3m-7-3v16m-4 0h8"/>',
     grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
+    outline: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8m-8 4h8m-8 4h5"/>',
     image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 4-5 5 6"/>',
     ratio: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 11V9h3m7 4v2h-3"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .4c0 1.9-2.5 2.2-2.5 3.8m0 3.1h.01"/>',
@@ -164,9 +166,9 @@ const Aura = (() => {
 
   function normalizeProject(input) {
     const incoming = Array.isArray(input) ? { slides: input } : input?.project ?? input;
-    if (!Array.isArray(incoming?.slides) || !incoming.slides.length || incoming.slides.length > 200 ||
+    if (!Array.isArray(incoming?.slides) || !incoming.slides.length || incoming.slides.length > slideLimit ||
       incoming.slides.some(item => !item || typeof item !== 'object' || Array.isArray(item))) {
-      throw new Error('Choose a project containing 1 to 200 slides.');
+      throw new Error('Choose a project containing 1 to ' + slideLimit + ' slides.');
     }
     const legacy = incoming.config ?? input?.config ?? {};
     const bounded = (value, fallback) => Number.isFinite(+value) && +value >= 160 && +value <= 8000 ? Math.round(+value) : fallback;
@@ -258,5 +260,5 @@ const Aura = (() => {
     return '<svg class="layout-symbol" viewBox="0 0 54 40" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><rect x="1" y="2" width="52" height="36" rx="4" stroke-opacity=".48"/>' + drawings[layout] + '</svg>';
   }
 
-  return { artwork, palettes, layouts, templates, dimensions, transitions, arts, escape, pad, icon, layoutIcon, own, safeColor, cleanHtml, newSlide, fromTemplate, normalizeProject, slideTheme, renderSlide };
+  return { artwork, slideLimit, palettes, layouts, templates, dimensions, transitions, arts, escape, pad, icon, layoutIcon, own, safeColor, cleanHtml, newSlide, fromTemplate, normalizeProject, slideTheme, renderSlide };
 })();

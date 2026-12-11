@@ -879,6 +879,9 @@ kbd {
 .studio-dialog.wide {
   width: min(860px, calc(100% - 26px));
 }
+.studio-dialog.wide:has(.outline-builder) {
+  width: min(970px, calc(100% - 26px));
+}
 dialog::backdrop {
   background: #090c09c9;
   backdrop-filter: blur(4px);
@@ -908,6 +911,170 @@ dialog::backdrop {
 }
 .dialog-body {
   padding: 17px 23px 22px;
+}
+.outline-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
+  gap: 24px;
+}
+.outline-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 33px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.outline-heading h3 {
+  margin: 0;
+  font: inherit;
+}
+.outline-heading .button {
+  min-height: 30px;
+  font-size: 11px;
+}
+.outline-heading .pill {
+  padding: 2px 7px;
+}
+#outline-source {
+  display: block;
+  width: 100%;
+  min-height: 220px;
+  height: 336px;
+  max-height: 55vh;
+  padding: 13px;
+  resize: vertical;
+  border: 1px solid #414a39;
+  border-radius: 8px;
+  background: #131611;
+  color: var(--ink);
+  font: 500 12px/1.65 ui-monospace, Consolas, monospace;
+}
+#outline-source::placeholder {
+  color: var(--dim);
+}
+#outline-guide {
+  margin-top: 10px;
+}
+.outline-builder code {
+  border-radius: 4px;
+  background: #252c21;
+  color: #dae5ce;
+  padding: 2px 4px;
+}
+.outline-guide {
+  color: #b9c2af;
+  font-size: 11px;
+}
+.outline-guide summary {
+  cursor: pointer;
+}
+.outline-guide p {
+  margin: 8px 0 0;
+  line-height: 1.7;
+}
+.outline-preview {
+  display: grid;
+  place-items: center;
+  min-height: 150px;
+  aspect-ratio: 16 / 9;
+  padding: 11px;
+  overflow: hidden;
+  border: 1px solid #3a4335;
+  border-radius: 9px;
+  background: radial-gradient(circle, #343a2b 1px, transparent 1.2px) center / 15px 15px, #141813;
+}
+.outline-slide-frame {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #59634c, 0 12px 20px #0008;
+}
+.outline-empty {
+  padding: 16px;
+  text-align: center;
+  color: #aeb8a7;
+  font-size: 11px;
+}
+.outline-empty i {
+  color: var(--lime);
+  width: 24px;
+  height: 24px;
+}
+.outline-empty p {
+  margin: 8px 0 0;
+}
+#outline-layout-field {
+  margin-top: 10px;
+}
+.outline-slide-list {
+  display: grid;
+  gap: 4px;
+  max-height: clamp(100px, 21vh, 175px);
+  overflow-y: auto;
+  list-style: none;
+  padding: 2px;
+  margin: 9px 0 0;
+  scrollbar-width: thin;
+}
+.outline-slide-choice {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 33px;
+  padding: 4px 8px;
+  border: 1px solid #373f33;
+  border-radius: 5px;
+  text-align: left;
+}
+.outline-slide-choice:hover {
+  background: #262e22;
+}
+.outline-slide-choice[aria-current="true"] {
+  border-color: #677e43;
+  background: #2b3822;
+}
+.outline-slide-number {
+  color: var(--lime);
+  font: 600 10px "Space Grotesk", sans-serif;
+}
+.outline-slide-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.outline-slide-choice small,
+.outline-slide-notes {
+  color: #adb8a6;
+}
+.outline-slide-notes i {
+  width: 13px;
+  height: 13px;
+}
+.outline-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+.outline-footer .outline-destination,
+.outline-footer .dialog-hint {
+  margin: 0;
+}
+.outline-destination select {
+  width: auto;
+}
+#outline-message:empty {
+  display: none;
 }
 .template-search {
   position: relative;
@@ -1186,8 +1353,29 @@ dialog::backdrop {
   }
 }
 @media (max-width: 425px) {
-  .tool[data-action="deck"] span {
+  .tool[data-action="deck"] span,
+  .tool[data-action="image"] span {
     display: none;
+  }
+}
+@media (max-width: 710px) {
+  .outline-workbench {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+  }
+  #outline-source {
+    height: 220px;
+    min-height: 160px;
+  }
+  .outline-workbench > section {
+    min-width: 0;
+  }
+  .outline-footer {
+    position: sticky;
+    bottom: -22px;
+    z-index: 2;
+    padding-bottom: 10px;
+    background: #1b1e19;
   }
 }
 @media (max-width: 350px) {

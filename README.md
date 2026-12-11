@@ -6,12 +6,17 @@ The opening deck, **Signal / Noise**, demonstrates five slide compositions. Open
 
 ## Editing
 
+- Open **Outline** or press **O** to turn a plain-text or Markdown-style outline into slides. Preview the suggested layouts, change individual layouts, then insert the slides together or start a new deck. The draft text stays available during the browser tab’s session.
 - Choose from nine layouts, ten themes, and seven artwork patterns. Set a deck-wide theme, customize a slide’s colors, or upload your own images.
 - Edit the title, caption, and HTML body in the inspector. Add speaker notes below the canvas. The Metrics layout accepts three callouts. The Chart layout draws up to five horizontal bars from non-negative values. The Gallery layout supports three images.
 - Drag slides to reorder them or use the reorder buttons in the filmstrip. Use Undo or Redo to recover recent changes.
 - Change the slide format in **Deck settings**. Widescreen, classic, square, portrait, and custom dimensions are available.
 
 AuraSlide autosaves the active deck in the current browser. Export an editable project file to keep additional copies or move a deck to a different browser. To reopen one, use **Templates → Open project**.
+
+### Outline format
+
+Use a blank line between plain-text slides, with each section’s title on the first line. For more control, use Markdown headings and `---` dividers to start slides. Lines beginning with `-` become bullets, `>` marks a quotation, and `Notes:` adds a line of speaker notes. Two or three values in the form `24% | Signup lift` produce metric cards.
 
 ## Presenting and sharing
 

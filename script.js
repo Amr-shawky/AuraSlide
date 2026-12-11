@@ -1,7 +1,7 @@
 'use strict';
 
 const {
-  palettes, layouts, templates, dimensions, transitions, arts, escape, pad, icon, layoutIcon,
+  slideLimit, palettes, layouts, templates, dimensions, transitions, arts, escape, pad, icon, layoutIcon,
   own, safeColor, newSlide, fromTemplate, normalizeProject, slideTheme, renderSlide,
 } = Aura;
 
@@ -18,8 +18,10 @@ const notesField = $('#notes-field');
 const imageFile = $('#image-file');
 const projectFile = $('#project-file');
 const storeKey = 'auraslide.studio.v1';
+const outlineStoreKey = 'auraslide.outline.v1';
 const past = [];
 const future = [];
+const outline = { source: '', sections: [], overrides: new Map(), selected: 0, destination: 'insert' };
 const currentSlide = () => project.slides[current];
 const textOf = (slide) => slide.title.replace(/\s+/g, ' ').trim() || 'Untitled slide';
 const i = name => '<i data-icon="' + name + '">' + icon(name) + '</i>';
@@ -53,6 +55,13 @@ try {
   }
 } catch {
   initialNotice = 'The previous draft could not be restored.';
+}
+
+try {
+  const source = sessionStorage.getItem(outlineStoreKey);
+  if (source) outline.source = source.slice(0, AuraOutline.maxLength);
+} catch {
+  // The outline still works without session storage.
 }
 
 function toast(message) {
@@ -303,7 +312,7 @@ function showPanel(name, focusTitle = false) {
 }
 
 function insertSlide() {
-  if (project.slides.length >= 200) { toast('This deck has reached 200 slides.'); return; }
+  if (project.slides.length >= slideLimit) { toast('This deck has reached ' + slideLimit + ' slides.'); return; }
   const slides = project.slides.slice();
   const index = current + 1;
   slides.splice(index, 0, newSlide({ title: 'Untitled slide', layout: 'blank' }));
@@ -314,7 +323,7 @@ function insertSlide() {
 }
 
 function duplicateSlide(index) {
-  if (project.slides.length >= 200) { toast('This deck has reached 200 slides.'); return; }
+  if (project.slides.length >= slideLimit) { toast('This deck has reached ' + slideLimit + ' slides.'); return; }
   const slides = project.slides.slice();
   slides.splice(index + 1, 0, newSlide(project.slides[index]));
   commit({ ...project, slides }, index + 1);
@@ -368,7 +377,8 @@ function dialogOption(name, label, description, symbol, attributes = '') {
 function showTemplates() {
   openDialog('Template gallery', 'Start with an editable design.', '<div class="template-search">' + i('search') +
     '<input id="template-search" type="search" placeholder="Search by name or category" aria-label="Search templates"></div><div class="template-grid" id="template-grid"></div>' +
-    '<div class="dialog-actions">' + action('blank-deck', 'Start blank', 'plus') + action('import', 'Open project', 'folder') + '</div>', true);
+    '<div class="dialog-actions">' + action('blank-deck', 'Start blank', 'plus') + action('outline', 'Build from outline', 'outline') +
+    action('import', 'Open project', 'folder') + '</div>', true);
   renderTemplates('');
   $('#template-search').focus();
 }
@@ -401,15 +411,159 @@ function showTemplateChoice(template) {
 
 function appendTemplate(template) {
   const imported = fromTemplate(template);
-  if (project.slides.length + imported.slides.length > 200) { toast('Adding this template would exceed 200 slides.'); return; }
+  if (project.slides.length + imported.slides.length > slideLimit) { toast('Adding this template would exceed ' + slideLimit + ' slides.'); return; }
+  insertSlides(imported.slides.map(slide => ({ ...slide, theme: slide.theme || imported.theme })));
+  toast('Template slides added');
+}
+
+function insertSlides(incoming) {
   const slides = project.slides.slice();
   const index = current + 1;
-  slides.splice(index, 0, ...imported.slides.map(slide => ({ ...slide, theme: slide.theme || imported.theme })));
+  slides.splice(index, 0, ...incoming);
   commit({ ...project, slides }, index);
   studioDialog.close();
   refresh();
   $('.slide-item.current').scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  toast('Template slides added');
+}
+
+function showOutline() {
+  openDialog('Outline builder', 'Turn notes into editable slides and preview each one before adding it.', `
+    <div class="outline-builder">
+      <div class="outline-workbench">
+        <section class="outline-source" aria-labelledby="outline-source-label">
+          <div class="outline-heading">
+            <label id="outline-source-label" for="outline-source">Your outline</label>
+            ${action('outline-example', 'Load example', 'outline')}
+          </div>
+          <textarea id="outline-source" maxlength="${AuraOutline.maxLength}" aria-describedby="outline-guide"
+            placeholder="# Project update&#10;- What changed&#10;- What comes next"></textarea>
+          <p id="outline-guide" class="dialog-hint">Use <code>#</code> for slide titles, <code>-</code> for bullets, and <code>---</code> to split sections. In plain text, blank lines start new slides.</p>
+          <details class="outline-guide">
+            <summary>Quotes, metrics, and notes</summary>
+            <p><code>&gt; A quotation</code> creates a quote. Add two or three metric lines like <code>24% | Signup lift</code>. Start a line with <code>Notes:</code> to keep it in speaker notes.</p>
+          </details>
+        </section>
+        <section class="outline-previews" aria-labelledby="outline-preview-title">
+          <div class="outline-heading">
+            <h3 id="outline-preview-title">Slide preview</h3>
+            <span id="outline-count" class="pill" role="status"></span>
+          </div>
+          <div id="outline-preview" class="outline-preview"></div>
+          <div class="section-select" id="outline-layout-field">
+            <label for="outline-layout">Layout</label><select id="outline-layout"></select>
+          </div>
+          <ol class="outline-slide-list" id="outline-slide-list" aria-label="Generated slides"></ol>
+        </section>
+      </div>
+      <div class="outline-footer">
+        <div class="section-select outline-destination">
+          <label for="outline-destination">Destination</label>
+          <select id="outline-destination">
+            ${option('insert', 'After selected slide', outline.destination)}
+            ${option('new', 'Create a new deck', outline.destination)}
+          </select>
+        </div>
+        <span id="outline-message" class="dialog-hint" role="status"></span>
+        ${action('outline-apply', 'Insert slides', 'plus', 'button primary', ' disabled')}
+      </div>
+    </div>`, true);
+  const source = $('#outline-source');
+  source.value = outline.source;
+  updateOutlineSource(outline.source);
+  source.focus({ preventScroll: true });
+}
+
+function selectedOutlineLayout(section) {
+  return outline.overrides.get(section.key) || section.layout;
+}
+
+function updateOutlineSource(source) {
+  if (outline.source !== source) {
+    outline.source = source;
+    try {
+      sessionStorage.setItem(outlineStoreKey, source);
+    } catch {
+      // Keep the draft in memory when storage is unavailable.
+    }
+  }
+  outline.sections = AuraOutline.parse(source);
+  const sections = new Map(outline.sections.map(section => [section.key, section]));
+  for (const [key, layout] of outline.overrides) {
+    const section = sections.get(key);
+    if (!section || (layout === 'metrics' && !section.metrics.length)) outline.overrides.delete(key);
+  }
+  outline.selected = Math.max(0, Math.min(outline.selected, outline.sections.length - 1));
+  renderOutline();
+}
+
+function renderOutline() {
+  const { sections, selected, destination } = outline;
+  const total = sections.length;
+  const section = sections[selected];
+  const preview = $('#outline-preview');
+  const layoutField = $('#outline-layout-field');
+  const list = $('#outline-slide-list');
+  const scrollTop = list.scrollTop;
+  const insertAfter = destination === 'insert';
+  const remaining = slideLimit - (insertAfter ? project.slides.length : 0);
+  $('#outline-count').textContent = total + (total === 1 ? ' slide' : ' slides');
+  $('[data-action=outline-example]').disabled = Boolean(outline.source.trim());
+  const apply = $('[data-action=outline-apply]');
+  apply.disabled = total === 0 || total > remaining;
+  apply.lastChild.textContent = insertAfter ? 'Insert slides' : 'Create deck';
+  $('#outline-message').textContent = total > remaining
+    ? (insertAfter ? 'This deck has room for ' + remaining + ' more slides.' : 'Use ' + slideLimit + ' slides or fewer.')
+    : '';
+
+  layoutField.hidden = !section;
+  if (section) {
+    const layout = selectedOutlineLayout(section);
+    const draft = newSlide(AuraOutline.build(section, layout));
+    const baseWidth = Math.min(100, project.width / project.height * 52);
+    preview.innerHTML = '<div class="outline-slide-frame" style="width:' + baseWidth + '%">' +
+      renderSlide(draft, { ...project, slides: sections }, selected) + '</div>';
+    const permitted = ['cover', 'split', 'quote', 'editorial', 'manifesto', 'blank'];
+    if (section.metrics.length) permitted.push('metrics');
+    const override = outline.overrides.get(section.key);
+    $('#outline-layout').innerHTML = option('', 'Automatic · ' + layouts[section.layout], override || '') +
+      permitted.map(key => option(key, layouts[key], override)).join('');
+  } else {
+    preview.innerHTML = '<div class="outline-empty">' + i('outline') + '<p>Type or paste an outline to see your slides.</p></div>';
+  }
+
+  list.hidden = !total;
+  list.innerHTML = sections.map((entry, index) => {
+    const outlineLayout = selectedOutlineLayout(entry);
+    const brief = entry.title || entry.quotation || 'Untitled slide';
+    return '<li><button class="outline-slide-choice" type="button" data-action="outline-select" data-index="' + index +
+      '" aria-current="' + (selected === index) + '"><span class="outline-slide-number">' + pad(index + 1) + '</span>' +
+      '<span class="outline-slide-title">' + escape(brief) + '</span>' +
+      (entry.notes ? '<span class="outline-slide-notes" title="Speaker notes" aria-label="Speaker notes">' + i('note') + '</span>' : '') +
+      '<small>' + layouts[outlineLayout] + '</small></button></li>';
+  }).join('');
+  list.scrollTop = scrollTop;
+}
+
+function applyOutline() {
+  const sections = outline.sections;
+  const insertAfter = outline.destination === 'insert';
+  if (!sections.length || sections.length + (insertAfter ? project.slides.length : 0) > slideLimit) return;
+  const slides = sections.map(section => newSlide(AuraOutline.build(section, selectedOutlineLayout(section))));
+  if (insertAfter) {
+    insertSlides(slides);
+    toast(slides.length + (slides.length === 1 ? ' slide added from outline' : ' slides added from outline'));
+  } else {
+    installProject({ ...project, name: textOf(slides[0]).slice(0, 100), slides });
+  }
+}
+
+function selectOutlineSlide(index) {
+  if (index < 0 || index >= outline.sections.length) return;
+  outline.selected = index;
+  renderOutline();
+  const active = $('.outline-slide-choice[aria-current=true]');
+  active.focus({ preventScroll: true });
+  active.scrollIntoView({ block: 'nearest' });
 }
 
 function showDeckSettings() {
@@ -438,7 +592,7 @@ function showSlideMenu(index) {
 function showHelp() {
   const shortcuts = [
     ['New slide', 'N'], ['Previous or next slide', '← / →'], ['Undo', 'Ctrl / ⌘ + Z'],
-    ['Redo', 'Ctrl / ⌘ + Shift + Z'], ['Present from this slide', 'P'],
+    ['Redo', 'Ctrl / ⌘ + Shift + Z'], ['Open Outline builder', 'O'], ['Present from this slide', 'P'],
     ['Focus mode', 'F'], ['Open shortcuts', '?'], ['Exit presentation or dialog', 'Esc'],
   ];
   openDialog('Keyboard shortcuts', '', '<dl class="shortcut-list">' +
@@ -564,6 +718,7 @@ function editField(event) {
   const target = event.target;
   const key = target.dataset.field;
   if (target.id === 'template-search') { renderTemplates(target.value); return; }
+  if (target.id === 'outline-source') { updateOutlineSource(target.value); return; }
   if (target.id === 'deck-name') {
     commit({ ...project, name: target.value }, current, 'deck-name');
     renderHistory();
@@ -588,6 +743,18 @@ function editField(event) {
 function changeSetting(event) {
   const target = event.target;
   const { deck, field: key, setting } = target.dataset;
+  if (target.id === 'outline-layout') {
+    const section = outline.sections[outline.selected];
+    if (target.value) outline.overrides.set(section.key, target.value);
+    else outline.overrides.delete(section.key);
+    renderOutline();
+    return;
+  }
+  if (target.id === 'outline-destination') {
+    outline.destination = target.value;
+    renderOutline();
+    return;
+  }
   if (target.type === 'color' && safeColor(target.value) && ['bg','ink','accent'].includes(key)) {
     updateSlide({ colors: { ...currentSlide().colors, [key]: target.value } });
     const reset = $('[data-action=reset-colors]');
@@ -627,6 +794,16 @@ function handleAction(button) {
     case 'redo': historyStep(future, past); break;
     case 'design': case 'content': showPanel(name); break;
     case 'templates': showTemplates(); break;
+    case 'outline': showOutline(); break;
+    case 'outline-example': {
+      const source = $('#outline-source');
+      source.value = AuraOutline.example;
+      updateOutlineSource(source.value);
+      source.focus({ preventScroll: true });
+      break;
+    }
+    case 'outline-select': selectOutlineSlide(+index); break;
+    case 'outline-apply': applyOutline(); break;
     case 'use-template': showTemplateChoice(templates.find(entry => entry.id === value)); break;
     case 'template-replace': installProject(fromTemplate(templates.find(entry => entry.id === value))); break;
     case 'template-append': appendTemplate(templates.find(entry => entry.id === value)); break;
@@ -767,6 +944,13 @@ slideList.addEventListener('drop', event => {
 slideList.addEventListener('dragend', () => { dragId = undefined; clearDragTarget(); });
 
 document.addEventListener('keydown', event => {
+  if (studioDialog.open && event.target.matches('.outline-slide-choice')) {
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      selectOutlineSlide(outline.selected + (event.key === 'ArrowUp' ? -1 : 1));
+      event.preventDefault();
+    }
+    return;
+  }
   if (presentDialog.open || studioDialog.open || event.altKey || event.isComposing) return;
   const key = event.key.toLowerCase();
   if ((event.ctrlKey || event.metaKey) && key === 'z') {
@@ -783,6 +967,7 @@ document.addEventListener('keydown', event => {
   if (event.ctrlKey || event.metaKey || event.target.closest('input,textarea,select,[contenteditable],a')) return;
   switch (key) {
     case 'n': insertSlide(); break;
+    case 'o': showOutline(); break;
     case 'arrowleft': selectSlide(current - 1, slideList.contains(event.target)); break;
     case 'arrowright': selectSlide(current + 1, slideList.contains(event.target)); break;
     case 'p': present(); break;
