@@ -12,6 +12,8 @@
   <script defer src="library.js"></script>
   <script defer src="outline.js"></script>
   <script defer src="presenter.js"></script>
+  <script defer src="vendor/squire-2.4.11.js"></script>
+  <script defer src="body-editor.js"></script>
   <script defer src="script.js"></script>
 </head>
 <body>
@@ -55,7 +57,10 @@
     <section class="stage" aria-label="Slide canvas">
       <div class="stage-header">
         <div><span class="stage-dot"></span><span id="canvas-label"></span></div>
-        <button class="icon-button" data-action="focus" aria-label="Toggle focus mode" title="Toggle focus mode" aria-pressed="false"><i data-icon="expand"></i></button>
+        <div class="stage-header-actions">
+          <button class="tool canvas-edit" data-action="edit-body" title="Edit slide body · E"><i data-icon="pen"></i><span>Edit body</span></button>
+          <button class="icon-button" data-action="focus" aria-label="Toggle focus mode" title="Toggle focus mode" aria-pressed="false"><i data-icon="expand"></i></button>
+        </div>
       </div>
       <div id="canvas-viewport" class="canvas-viewport">
         <div id="canvas-mount" class="canvas-mount"></div>
@@ -92,6 +97,74 @@
       <button class="icon-button" data-action="close-dialog" aria-label="Close dialog"><i data-icon="close"></i></button>
     </div>
     <div id="dialog-body" class="dialog-body"></div>
+  </dialog>
+  <dialog id="body-dialog" class="studio-dialog wide body-dialog" aria-labelledby="body-dialog-title">
+    <div class="dialog-head">
+      <div><h2 id="body-dialog-title">Edit slide body</h2><p id="body-slide-name"></p></div>
+      <button type="button" class="icon-button" data-write="cancel" aria-label="Close editor"><i data-icon="close"></i></button>
+    </div>
+    <div class="dialog-body body-workspace">
+      <div class="body-workbench">
+        <section class="body-compose" aria-label="Slide content editor">
+          <div class="body-switch" role="group" aria-label="Editing mode">
+            <button type="button" data-write-mode="visual" aria-pressed="true"><i data-icon="type"></i> Visual</button>
+            <button type="button" data-write-mode="source" aria-pressed="false"><i data-icon="code"></i> HTML source</button>
+          </div>
+          <div id="body-visual-pane" class="body-surface">
+            <div id="body-tools" class="body-tools" role="group" aria-label="Text formatting">
+              <button type="button" data-format="heading" aria-label="Heading" title="Heading" aria-pressed="false"><i data-icon="type"></i></button>
+              <span class="body-tool-divider"></span>
+              <button type="button" data-format="bold" aria-label="Bold" title="Bold" aria-pressed="false"><i data-icon="bold"></i></button>
+              <button type="button" data-format="italic" aria-label="Italic" title="Italic" aria-pressed="false"><i data-icon="italic"></i></button>
+              <button type="button" data-format="underline" aria-label="Underline" title="Underline" aria-pressed="false"><i data-icon="underline"></i></button>
+              <span class="body-tool-divider"></span>
+              <button type="button" data-format="bullets" aria-label="Bulleted list" title="Bulleted list" aria-pressed="false"><i data-icon="list"></i></button>
+              <button type="button" data-format="numbered" aria-label="Numbered list" title="Numbered list" aria-pressed="false"><i data-icon="numbered"></i></button>
+              <button type="button" data-format="quote" aria-label="Quote" title="Quote" aria-pressed="false"><i data-icon="quote"></i></button>
+              <button type="button" data-format="code" aria-label="Code" title="Code" aria-pressed="false"><i data-icon="code"></i></button>
+              <span class="body-tool-divider"></span>
+              <button type="button" data-format="link" aria-label="Link" title="Link" aria-expanded="false" aria-controls="body-link"><i data-icon="link"></i></button>
+              <button type="button" data-format="clear" aria-label="Clear formatting" title="Clear formatting"><i data-icon="eraser"></i></button>
+            </div>
+            <form id="body-link" class="body-link" hidden>
+              <label for="body-link-url">Link address</label>
+              <div>
+                <input id="body-link-url" type="text" inputmode="url" placeholder="https://example.com" required>
+                <button type="submit" class="button primary">Set link</button>
+                <button type="button" class="button" data-write="unlink">Remove</button>
+                <button type="button" class="icon-button" data-write="close-link" aria-label="Cancel link"><i data-icon="close"></i></button>
+              </div>
+            </form>
+            <div id="body-rich" class="body-rich" role="textbox" aria-label="Slide body text" aria-multiline="true" spellcheck="true"></div>
+          </div>
+          <div id="body-source-pane" class="body-surface" hidden>
+            <div class="body-tools body-snippets" role="group" aria-label="HTML snippets">
+              <button type="button" data-snippet="heading">Heading</button>
+              <button type="button" data-snippet="text">Text</button>
+              <button type="button" data-snippet="list">List</button>
+              <button type="button" data-snippet="quote">Quote</button>
+              <button type="button" data-snippet="code">Code</button>
+              <button type="button" data-snippet="rule">Line</button>
+            </div>
+            <textarea id="body-source" aria-label="Source" spellcheck="false" placeholder="&lt;p&gt;Start writing here.&lt;/p&gt;"></textarea>
+          </div>
+        </section>
+        <section class="body-preview" aria-labelledby="body-preview-title">
+          <h3 id="body-preview-title">Slide preview</h3>
+          <div id="body-preview" inert></div>
+        </section>
+      </div>
+      <div class="body-dialog-footer">
+        <span id="body-status" role="status" class="dialog-hint"></span>
+        <button type="button" class="button" data-write="cancel">Cancel</button>
+        <button type="button" class="button primary" data-write="apply"><i data-icon="check"></i> Apply changes</button>
+      </div>
+      <div id="body-discard" class="body-discard" hidden>
+        <p role="status">Discard your unsaved changes?</p>
+        <button type="button" class="button" data-write="keep">Keep editing</button>
+        <button type="button" class="button" data-write="discard">Discard</button>
+      </div>
+    </div>
   </dialog>
   <dialog id="present-dialog" class="present-dialog" aria-label="Slideshow"></dialog>
   <input type="file" id="image-file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden>

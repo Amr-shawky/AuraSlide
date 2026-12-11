@@ -485,6 +485,16 @@ kbd {
   letter-spacing: 0.13em;
   text-transform: uppercase;
 }
+.stage-header .stage-header-actions {
+  gap: 5px;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.canvas-edit {
+  min-height: 29px;
+  padding: 0 7px;
+}
 .stage-dot {
   width: 5px;
   height: 5px;
@@ -785,12 +795,6 @@ kbd {
   min-height: 56px;
   line-height: 1.5;
 }
-.field textarea[data-field="body"] {
-  min-height: 130px;
-  font:
-    500 11px/1.6 Consolas,
-    monospace;
-}
 .field input[type="color"] {
   height: 34px;
   width: 100%;
@@ -806,21 +810,18 @@ kbd {
 .size-fields {
   grid-template-columns: 1fr 1fr;
 }
-.inspector-actions,
-.snippet-toolbar {
+.inspector-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 9px;
 }
-.inspector-actions .button,
-.snippet-toolbar .button {
+.inspector-actions .button {
   font-size: 10px;
   min-height: 28px;
   padding: 0 8px;
 }
-.inspector-actions .button i,
-.snippet-toolbar .button i {
+.inspector-actions .button i {
   width: 13px;
   height: 13px;
 }
@@ -882,6 +883,9 @@ kbd {
 .studio-dialog.wide:has(.outline-builder) {
   width: min(970px, calc(100% - 26px));
 }
+.studio-dialog.body-dialog {
+  width: min(1020px, calc(100% - 26px));
+}
 dialog::backdrop {
   background: #090c09c9;
   backdrop-filter: blur(4px);
@@ -911,6 +915,231 @@ dialog::backdrop {
 }
 .dialog-body {
   padding: 17px 23px 22px;
+}
+.body-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.body-switch {
+  display: flex;
+  width: max-content;
+  border: 1px solid #3a4335;
+  background: #141813;
+  border-radius: 7px;
+  padding: 3px;
+  gap: 3px;
+  margin-bottom: 10px;
+}
+.body-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--muted);
+}
+.body-switch button:hover,
+.body-switch button[aria-pressed="true"] {
+  color: var(--lime);
+  background: #283422;
+}
+.body-switch i {
+  width: 14px;
+  height: 14px;
+}
+.body-surface {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-height: 330px;
+  border: 1px solid #414a39;
+  border-radius: 8px;
+  background: #121611;
+}
+.body-surface:focus-within {
+  border-color: #687b4d;
+}
+.body-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 7px;
+  border-bottom: 1px solid #3a4335;
+  border-radius: 8px 8px 0 0;
+  background: #20261e;
+}
+.body-tools button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 29px;
+  min-height: 31px;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: #c9d1c2;
+}
+.body-tools button:hover,
+.body-tools button[aria-pressed="true"],
+.body-tools button[aria-expanded="true"] {
+  background: #303d28;
+  color: var(--lime);
+}
+.body-tools i {
+  width: 16px;
+  height: 16px;
+}
+.body-tool-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: #414b3a;
+}
+.body-snippets button {
+  padding: 0 8px;
+  font-size: 11px;
+}
+.body-rich,
+#body-source {
+  grid-row: 3;
+  position: relative;
+  min-width: 0;
+  min-height: 255px;
+  max-height: min(54vh, 460px);
+  overflow: auto;
+  padding: 16px 17px;
+  border: 0;
+  border-radius: 0 0 8px 8px;
+  background: none;
+  color: var(--ink);
+  line-height: 1.62;
+  overflow-wrap: anywhere;
+}
+.body-rich[data-empty="true"]::before {
+  content: 'Write or paste text here…';
+  position: absolute;
+  color: var(--dim);
+  pointer-events: none;
+}
+.body-rich:focus,
+#body-source:focus {
+  outline: none;
+}
+#body-source {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  font: 500 12px/1.6 ui-monospace, Consolas, monospace;
+}
+.body-rich > :first-child {
+  margin-top: 0;
+}
+.body-rich p {
+  margin: 0 0 .7em;
+}
+.body-rich a {
+  color: var(--lime);
+  text-decoration: underline;
+}
+.body-rich ::selection,
+.body-rich::selection {
+  background: #4d6436;
+  color: #f5faef;
+}
+.body-rich blockquote {
+  margin: .65em 0;
+  border-inline-start: 2px solid var(--lime);
+  padding-inline-start: 12px;
+}
+.body-rich pre {
+  white-space: pre-wrap;
+  margin: .65em 0;
+  padding: .65em;
+  background: #20281d;
+  border-radius: 4px;
+}
+.body-rich img {
+  max-width: 100%;
+  max-height: 210px;
+  object-fit: contain;
+}
+.body-rich :is(td, th) {
+  padding: .3em;
+  border: 1px solid #414a39;
+}
+.body-link {
+  display: grid;
+  gap: 5px;
+  padding: 8px;
+  border-bottom: 1px solid #3a4335;
+  color: var(--muted);
+  font-size: 11px;
+}
+.body-link > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.body-link input {
+  flex: 1 1 120px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid #424c3c;
+  border-radius: 5px;
+  background: #191f17;
+  color: var(--ink);
+}
+.body-link .button {
+  min-height: 31px;
+  padding: 0 7px;
+  font-size: 10px;
+}
+.body-preview h3 {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+#body-preview {
+  display: grid;
+  place-items: center;
+  min-height: 150px;
+  aspect-ratio: 16 / 9;
+  padding: 11px;
+  overflow: hidden;
+  border: 1px solid #3a4335;
+  border-radius: 9px;
+  background: radial-gradient(circle, #343a2b 1px, transparent 1.2px) center / 15px 15px, #141813;
+}
+.body-preview-frame {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #59634c, 0 12px 20px #0008;
+}
+.body-dialog-footer,
+.body-discard {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.body-dialog-footer .dialog-hint,
+.body-discard p {
+  flex: 1 1 135px;
+  margin: 0;
+}
+.body-discard {
+  color: #ffe2c6;
+  font-size: 12px;
 }
 .outline-workbench {
   display: grid;
@@ -1359,6 +1588,19 @@ dialog::backdrop {
   }
 }
 @media (max-width: 710px) {
+  .body-workbench {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+  }
+  .body-surface {
+    min-height: 200px;
+  }
+  .body-rich,
+  #body-source {
+    min-height: 175px;
+    max-height: 240px;
+    padding: 11px;
+  }
   .outline-workbench {
     grid-template-columns: minmax(0, 1fr);
     gap: 15px;

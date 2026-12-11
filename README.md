@@ -7,8 +7,9 @@ The opening deck, **Signal / Noise**, demonstrates five slide compositions. Open
 ## Editing
 
 - Open **Outline** or press **O** to turn a plain-text or Markdown-style outline into slides. Preview the suggested layouts, change individual layouts, then insert the slides together or start a new deck. The draft text stays available during the browser tab’s session.
+- Select **Edit body** above the slide canvas or press **E** to write in the visual editor. Format headings, lists, links, quotes, and code, or paste formatted text. Switch to **HTML source** for markup. Preview changes before applying them, then undo the whole edit with one step.
 - Choose from nine layouts, ten themes, and seven artwork patterns. Set a deck-wide theme, customize a slide’s colors, or upload your own images.
-- Edit the title, caption, and HTML body in the inspector. Add speaker notes below the canvas. The Metrics layout accepts three callouts. The Chart layout draws up to five horizontal bars from non-negative values. The Gallery layout supports three images.
+- Edit the title and caption in the inspector. Add speaker notes below the canvas. The Metrics layout accepts three callouts. The Chart layout draws up to five horizontal bars from non-negative values. The Gallery layout supports three images.
 - Drag slides to reorder them or use the reorder buttons in the filmstrip. Use Undo or Redo to recover recent changes.
 - Change the slide format in **Deck settings**. Widescreen, classic, square, portrait, and custom dimensions are available.
 
@@ -28,5 +29,7 @@ Use a blank line between plain-text slides, with each section’s title on the f
 ## Source
 
 The editor, slide renderer, and presenter are plain HTML, CSS, and JavaScript. After changing a bundled image or font, run `node tools/embed-assets.mjs` to update the files used by offline HTML export. The bundled Manrope and Space Grotesk fonts ship with their licenses in `assets/`.
+
+The visual editor bundles Squire 2.4.11 for offline use. Its browser build and MIT license are in `vendor/`. [Squire project](https://github.com/fastmail/Squire)
 
 The original Signal / Noise cover is in `assets/signal.webp`. It was generated with the built-in ImageGen tool using a prompt for a wide, black composition with open space on the left and a tightly pleated chartreuse torus on the right. The slide title and caption are editable text placed over the artwork.

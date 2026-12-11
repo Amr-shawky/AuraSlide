@@ -30,6 +30,14 @@ const Aura = (() => {
     type: '<path d="M5 7V4h14v3m-7-3v16m-4 0h8"/>',
     grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
     outline: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8m-8 4h8m-8 4h5"/>',
+    bold: '<path d="M7 4h6a4 4 0 0 1 0 8H7zm0 8h7a4 4 0 0 1 0 8H7z"/>',
+    italic: '<path d="M10 4h10M4 20h10m1-16-6 16"/>',
+    underline: '<path d="M6 4v7a6 6 0 0 0 12 0V4M4 21h16"/>',
+    list: '<path d="M8 5h12M8 12h12M8 19h12M4 5h.01M4 12h.01M4 19h.01"/>',
+    numbered: '<path d="M9 5h11M9 12h11M9 19h11M3 4h2v4m-2 4h3l-3 4h3m-3 3h3v3H3"/>',
+    quote: '<path d="M9 8H5l-2 5v4h6v-5H5m14-4h-4l-2 5v4h6v-5h-4"/>',
+    link: '<path d="m10 8 3-3a4 4 0 0 1 6 6l-3 3m-2 2-3 3a4 4 0 0 1-6-6l3-3m1 5 6-6"/>',
+    eraser: '<path d="m4 13 9-9 7 7-9 9H8zM9 8l7 7m-5 5h9"/>',
     image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 4-5 5 6"/>',
     ratio: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 11V9h3m7 4v2h-3"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .4c0 1.9-2.5 2.2-2.5 3.8m0 3.1h.01"/>',
@@ -113,12 +121,13 @@ const Aura = (() => {
   const safeColor = (text) => /^#[0-9a-f]{6}$/i.test(text);
   const safeImage = (src) => typeof src === 'string' &&
     (src === artwork || (src.length <= 8_000_000 && /^data:image\/(?:png|jpeg|webp|gif|avif);base64,[a-z0-9+/]+={0,2}$/i.test(src)));
+  const safeLink = value => /^(?:https?:\/\/|mailto:)/i.test(value ?? '');
 
   function icon(name) {
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (icons[name] ?? '') + '</svg>';
   }
 
-  function cleanHtml(html, resolveImage) {
+  function cleanTemplate(html, { resolveImage, pasteFormatting = false } = {}) {
     const source = document.createElement('template');
     source.innerHTML = String(html ?? '');
     const allowed = new Set(['P','H2','H3','H4','UL','OL','LI','STRONG','EM','B','I','U','S','SMALL','BR','HR','PRE','CODE','BLOCKQUOTE','IMG','FIGURE','FIGCAPTION','TABLE','THEAD','TBODY','TR','TH','TD','DIV','SPAN','A']);
@@ -128,15 +137,43 @@ const Aura = (() => {
         if (node.nodeType === Node.TEXT_NODE) continue;
         if (node.nodeType !== Node.ELEMENT_NODE || discard.has(node.tagName)) { node.remove(); continue; }
         cleanChildren(node);
+        if (pasteFormatting && /^(?:H1|H5|H6)$/.test(node.tagName)) {
+          const heading = document.createElement(node.tagName === 'H1' ? 'h2' : 'h4');
+          heading.append(...node.childNodes);
+          node.replaceWith(heading);
+          continue;
+        }
         if (!allowed.has(node.tagName)) { node.replaceWith(...node.childNodes); continue; }
         const { src, alt, href, class: className } = Object.fromEntries([...node.attributes].map(attr => [attr.name, attr.value]));
+        if (pasteFormatting) {
+          const { fontWeight, fontStyle, textDecorationLine } = node.style;
+          const plainWeight = fontWeight === 'normal' || (+fontWeight > 0 && +fontWeight < 600);
+          if ((plainWeight && /^(?:B|STRONG)$/.test(node.tagName)) || (fontStyle === 'normal' && /^(?:I|EM)$/.test(node.tagName))) {
+            node.replaceWith(...node.childNodes);
+            continue;
+          }
+          const formats = [
+            [fontWeight === 'bold' || +fontWeight >= 600, 'strong'],
+            [fontStyle === 'italic' || fontStyle === 'oblique', 'em'],
+            [textDecorationLine.includes('underline'), 'u'],
+            [textDecorationLine.includes('line-through'), 's'],
+          ];
+          if (/^(?:SPAN|P|DIV|LI)$/.test(node.tagName) && !node.querySelector('address,blockquote,div,figure,h2,h3,h4,ol,p,pre,table,ul')) {
+            for (const [active, tag] of formats) {
+              if (!active) continue;
+              const wrapper = document.createElement(tag);
+              wrapper.append(...node.childNodes);
+              node.append(wrapper);
+            }
+          }
+        }
         for (const attr of [...node.attributes]) node.removeAttribute(attr.name);
         if (node.tagName === 'IMG') {
           if (!safeImage(src)) { node.replaceWith(document.createTextNode(alt || '')); continue; }
           node.setAttribute('src', resolveImage?.(src) || src);
           node.setAttribute('alt', alt || '');
         }
-        if (node.tagName === 'A' && /^(https?:\/\/|mailto:)/i.test(href ?? '')) {
+        if (node.tagName === 'A' && safeLink(href)) {
           node.setAttribute('href', href);
           node.setAttribute('target', '_blank');
           node.setAttribute('rel', 'noopener noreferrer');
@@ -145,7 +182,15 @@ const Aura = (() => {
       }
     }
     cleanChildren(source.content);
-    return source.innerHTML;
+    return source;
+  }
+
+  function cleanHtml(html, resolveImage) {
+    return cleanTemplate(html, { resolveImage }).innerHTML;
+  }
+
+  function cleanEditorFragment(html) {
+    return document.importNode(cleanTemplate(html, { pasteFormatting: true }).content, true);
   }
 
   function newSlide(changes = {}) {
@@ -260,5 +305,5 @@ const Aura = (() => {
     return '<svg class="layout-symbol" viewBox="0 0 54 40" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><rect x="1" y="2" width="52" height="36" rx="4" stroke-opacity=".48"/>' + drawings[layout] + '</svg>';
   }
 
-  return { artwork, slideLimit, palettes, layouts, templates, dimensions, transitions, arts, escape, pad, icon, layoutIcon, own, safeColor, cleanHtml, newSlide, fromTemplate, normalizeProject, slideTheme, renderSlide };
+  return { artwork, slideLimit, palettes, layouts, templates, dimensions, transitions, arts, escape, pad, icon, layoutIcon, own, safeColor, safeLink, cleanHtml, cleanEditorFragment, newSlide, fromTemplate, normalizeProject, slideTheme, renderSlide };
 })();

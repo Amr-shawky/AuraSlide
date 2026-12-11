@@ -13,6 +13,7 @@ const mount = $('#canvas-mount');
 const viewport = $('#canvas-viewport');
 const studioDialog = $('#studio-dialog');
 const dialogBody = $('#dialog-body');
+const bodyDialog = $('#body-dialog');
 const presentDialog = $('#present-dialog');
 const notesField = $('#notes-field');
 const imageFile = $('#image-file');
@@ -42,6 +43,21 @@ let cleanupPlayer;
 let initialNotice;
 let saveTimer;
 let toastTimer;
+
+const bodyEditor = createBodyEditor(bodyDialog, {
+  renderPreview(body) {
+    return {
+      html: renderSlide({ ...currentSlide(), body }, project, current),
+      ratio: project.width / project.height,
+    };
+  },
+  onApply(slideId, body) {
+    if (currentSlide().id === slideId && updateSlide({ body })) {
+      afterEdit();
+      toast('Slide body updated');
+    }
+  },
+});
 
 const style = document.createElement('style');
 style.textContent = auraSlideStyles + presenterStyles;
@@ -243,12 +259,6 @@ function designPanel(slide) {
     '</div>' + action('reset-colors', 'Reset colors', '', 'button', Object.keys(slide.colors).length ? '' : ' disabled') + '</details></section>';
 }
 
-const snippets = {
-  Heading: '<h2>Section heading</h2>\n', Text: '<p>Your text here.</p>\n',
-  List: '<ul>\n  <li>List item</li>\n</ul>\n', Quote: '<blockquote>Quoted text.</blockquote>\n',
-  Code: '<pre><code>Code goes here</code></pre>\n', Rule: '<hr>\n',
-};
-
 function contentPanel(slide) {
   const metrics = [0, 1, 2].map(index => {
     const entry = slide.metrics[index] || { value: '', label: '' };
@@ -262,7 +272,10 @@ function contentPanel(slide) {
       field('Value ' + (index + 1), 'chart-' + index + '-value', entry.value, 'type="number" min="0" step="any"') +
       field('Label ' + (index + 1), 'chart-' + index + '-label', entry.label, 'maxlength="70"') + '</div>';
   }).join('');
-  return '<section class="inspector-section">' + heading('Slide text') +
+  return '<section class="inspector-section">' + heading('Slide body') +
+    '<div class="inspector-actions">' + action('edit-body', 'Edit body', 'pen') +
+    action('edit-body-source', 'HTML source', 'code') + '</div></section>' +
+    '<section class="inspector-section">' + heading('Slide text') +
     field('Eyebrow', 'label', slide.label, 'maxlength="140" placeholder="Optional section label"') +
     textarea('Title', 'title', slide.title, 'rows="2" maxlength="300" placeholder="Slide title"') +
     textarea('Caption', 'caption', slide.caption, 'rows="2" maxlength="500" placeholder="Optional caption"') +
@@ -272,11 +285,7 @@ function contentPanel(slide) {
     (slide.layout === 'gallery' && slide.image3 ? field('Image 3 description', 'image3Alt', slide.image3Alt, 'maxlength="200"') : '') +
     '</section>' +
     (slide.layout === 'metrics' ? '<section class="inspector-section">' + heading('Metrics') + metrics + '</section>' : '') +
-    (slide.layout === 'chart' ? '<section class="inspector-section">' + heading('Chart data') + '<p class="content-hint">Enter up to five non-negative values.</p>' + chart + '</section>' : '') +
-    '<section class="inspector-section">' + heading('HTML body', i('code')) +
-    '<div class="snippet-toolbar">' + Object.keys(snippets).map(key => action('snippet', key, '', 'button', ' data-value="' + key + '"')).join('') + '</div>' +
-    '<p class="content-hint">Add formatted text, lists, links, and code.</p>' +
-    textarea('Source', 'body', slide.body, 'rows="7" placeholder="<p>Start writing here.</p>"') + '</section>';
+    (slide.layout === 'chart' ? '<section class="inspector-section">' + heading('Chart data') + '<p class="content-hint">Enter up to five non-negative values.</p>' + chart + '</section>' : '');
 }
 
 function renderInspector() {
@@ -303,12 +312,16 @@ function afterEdit() {
   renderHistory();
 }
 
-function showPanel(name, focusTitle = false) {
+function showPanel(name, focusField = '') {
   if (workspace.classList.contains('is-focused')) toggleFocus();
   panel = name;
   renderInspector();
-  if (focusTitle) $('[data-field=title]').focus();
+  if (focusField) $('[data-field=' + focusField + ']').focus();
   else if (matchMedia('(max-width: 700px)').matches) $('.inspector').scrollIntoView({ block: 'start' });
+}
+
+function openBodyEditor(mode) {
+  bodyEditor.open(currentSlide(), textOf(currentSlide()), mode);
 }
 
 function insertSlide() {
@@ -592,7 +605,7 @@ function showSlideMenu(index) {
 function showHelp() {
   const shortcuts = [
     ['New slide', 'N'], ['Previous or next slide', '← / →'], ['Undo', 'Ctrl / ⌘ + Z'],
-    ['Redo', 'Ctrl / ⌘ + Shift + Z'], ['Open Outline builder', 'O'], ['Present from this slide', 'P'],
+    ['Redo', 'Ctrl / ⌘ + Shift + Z'], ['Open Outline builder', 'O'], ['Edit slide body', 'E'], ['Present from this slide', 'P'],
     ['Focus mode', 'F'], ['Open shortcuts', '?'], ['Exit presentation or dialog', 'Esc'],
   ];
   openDialog('Keyboard shortcuts', '', '<dl class="shortcut-list">' +
@@ -707,13 +720,6 @@ function loadImage(file) {
   image.src = url;
 }
 
-function insertSnippet(name) {
-  const node = $('[data-field=body]');
-  node.setRangeText(snippets[name], node.selectionStart, node.selectionEnd, 'end');
-  node.dispatchEvent(new Event('input', { bubbles: true }));
-  node.focus();
-}
-
 function editField(event) {
   const target = event.target;
   const key = target.dataset.field;
@@ -793,6 +799,8 @@ function handleAction(button) {
     case 'undo': historyStep(past, future); break;
     case 'redo': historyStep(future, past); break;
     case 'design': case 'content': showPanel(name); break;
+    case 'edit-body': openBodyEditor(); break;
+    case 'edit-body-source': openBodyEditor('source'); break;
     case 'templates': showTemplates(); break;
     case 'outline': showOutline(); break;
     case 'outline-example': {
@@ -873,7 +881,6 @@ function handleAction(button) {
       break;
     }
     case 'reset-colors': updateSlide({ colors: {} }); refresh(); break;
-    case 'snippet': insertSnippet(value); break;
   }
 }
 
@@ -887,7 +894,14 @@ document.addEventListener('change', changeSetting);
 document.addEventListener('focusout', () => { typing = undefined; });
 window.addEventListener('pagehide', flushSave);
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
-mount.addEventListener('dblclick', event => { if (!event.target.closest('a')) showPanel('content', true); });
+mount.addEventListener('dblclick', event => {
+  if (event.target.closest('a')) return;
+  if (event.target.closest('.slide-body')) openBodyEditor();
+  else if (event.target.closest('.slide-caption')) showPanel('content', 'caption');
+  else if (event.target.closest('.slide-kicker')) showPanel('content', 'label');
+  else if (event.target.closest('.slide-meta')) showPanel('content', 'footer');
+  else showPanel('content', 'title');
+});
 presentDialog.addEventListener('close', () => {
   if (presentDialog.open) return;
   cleanupPlayer?.();
@@ -951,7 +965,7 @@ document.addEventListener('keydown', event => {
     }
     return;
   }
-  if (presentDialog.open || studioDialog.open || event.altKey || event.isComposing) return;
+  if (presentDialog.open || studioDialog.open || bodyDialog.open || event.altKey || event.isComposing) return;
   const key = event.key.toLowerCase();
   if ((event.ctrlKey || event.metaKey) && key === 'z') {
     event.preventDefault();
@@ -968,6 +982,7 @@ document.addEventListener('keydown', event => {
   switch (key) {
     case 'n': insertSlide(); break;
     case 'o': showOutline(); break;
+    case 'e': openBodyEditor(); break;
     case 'arrowleft': selectSlide(current - 1, slideList.contains(event.target)); break;
     case 'arrowright': selectSlide(current + 1, slideList.contains(event.target)); break;
     case 'p': present(); break;
