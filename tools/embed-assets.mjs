@@ -3,6 +3,10 @@ import { readFile, writeFile } from 'node:fs/promises';
 const root = new URL('../', import.meta.url);
 const files = {
   'assets/signal.webp': 'image/webp',
+  'assets/blue-hour.webp': 'image/webp',
+  'assets/paper-light.webp': 'image/webp',
+  'assets/forest-glass.webp': 'image/webp',
+  'assets/ember.webp': 'image/webp',
   'assets/manrope.woff2': 'font/woff2',
   'assets/space-grotesk.woff2': 'font/woff2',
 };

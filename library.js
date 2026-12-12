@@ -19,6 +19,7 @@ const Aura = (() => {
   const layouts = {
     cover: 'Cover', split: 'Split', quote: 'Quote', metrics: 'Metrics',
     editorial: 'Editorial', gallery: 'Gallery', manifesto: 'Statement', chart: 'Chart', blank: 'Canvas',
+    document: 'Document', page: 'PDF page',
   };
 
   const icons = {
@@ -30,6 +31,8 @@ const Aura = (() => {
     type: '<path d="M5 7V4h14v3m-7-3v16m-4 0h8"/>',
     grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
     outline: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8m-8 4h8m-8 4h5"/>',
+    upload: '<path d="M12 16V4m-4 4 4-4 4 4M5 15v5h14v-5"/>',
+    background: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 15 7-7m-3 11L21 5m-7 14 7-7"/>',
     bold: '<path d="M7 4h6a4 4 0 0 1 0 8H7zm0 8h7a4 4 0 0 1 0 8H7z"/>',
     italic: '<path d="M10 4h10M4 20h10m1-16-6 16"/>',
     underline: '<path d="M6 4v7a6 6 0 0 0 12 0V4M4 21h16"/>',
@@ -112,7 +115,7 @@ const Aura = (() => {
   const arts = { auto: 'From theme', none: 'None', rings: 'Rings', paper: 'Paper folds', flare: 'Light trails', mesh: 'Grid', sun: 'Sunburst', ribbons: 'Ribbons', halftone: 'Halftone' };
   const defaults = {
     title: '', label: '', caption: '', footer: '', body: '', notes: '', layout: 'blank', theme: '', art: 'auto',
-    image: '', imageAlt: '', image2: '', image2Alt: '', image3: '', image3Alt: '',
+    image: '', imageAlt: '', image2: '', image2Alt: '', image3: '', image3Alt: '', background: '', pageImage: '',
   };
   const id = () => globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
   const escape = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -120,7 +123,8 @@ const Aura = (() => {
   const own = (object, key) => Object.hasOwn(object, key);
   const safeColor = (text) => /^#[0-9a-f]{6}$/i.test(text);
   const safeImage = (src) => typeof src === 'string' &&
-    (src === artwork || (src.length <= 8_000_000 && /^data:image\/(?:png|jpeg|webp|gif|avif);base64,[a-z0-9+/]+={0,2}$/i.test(src)));
+    (src === artwork || Object.values(auraBackgrounds).some(entry => entry.image === src) ||
+      (src.length <= 8_000_000 && /^data:image\/(?:png|jpeg|webp|gif|avif);base64,[a-z0-9+/]+={0,2}$/i.test(src)));
   const safeLink = value => /^(?:https?:\/\/|mailto:)/i.test(value ?? '');
 
   function icon(name) {
@@ -137,14 +141,14 @@ const Aura = (() => {
         if (node.nodeType === Node.TEXT_NODE) continue;
         if (node.nodeType !== Node.ELEMENT_NODE || discard.has(node.tagName)) { node.remove(); continue; }
         cleanChildren(node);
-        if (pasteFormatting && /^(?:H1|H5|H6)$/.test(node.tagName)) {
+        if (/^(?:H1|H5|H6)$/.test(node.tagName)) {
           const heading = document.createElement(node.tagName === 'H1' ? 'h2' : 'h4');
           heading.append(...node.childNodes);
           node.replaceWith(heading);
           continue;
         }
         if (!allowed.has(node.tagName)) { node.replaceWith(...node.childNodes); continue; }
-        const { src, alt, href, class: className } = Object.fromEntries([...node.attributes].map(attr => [attr.name, attr.value]));
+        const { src, alt, href, start, class: className } = Object.fromEntries([...node.attributes].map(attr => [attr.name, attr.value]));
         if (pasteFormatting) {
           const { fontWeight, fontStyle, textDecorationLine } = node.style;
           const plainWeight = fontWeight === 'normal' || (+fontWeight > 0 && +fontWeight < 600);
@@ -178,6 +182,7 @@ const Aura = (() => {
           node.setAttribute('target', '_blank');
           node.setAttribute('rel', 'noopener noreferrer');
         }
+        if (node.tagName === 'OL' && /^\d{1,6}$/.test(start ?? '')) node.setAttribute('start', start);
         if (className === 'code-block') node.className = className;
       }
     }
@@ -197,6 +202,16 @@ const Aura = (() => {
     return { ...defaults, colors: {}, metrics: [], chart: [], ...changes, id: id() };
   }
 
+  function designFrom(options = {}) {
+    return {
+      layout: own(layouts, options.layout) && options.layout !== 'page' ? options.layout : 'blank',
+      theme: own(palettes, options.theme) ? options.theme : '',
+      art: own(arts, options.art) ? options.art : 'auto',
+      background: own(auraBackgrounds, options.background) ? options.background : '',
+      colors: Object.fromEntries(Object.entries(options.colors ?? {}).filter(([key, color]) => ['bg','ink','accent'].includes(key) && safeColor(color))),
+    };
+  }
+
   function fromTemplate(template = templates[0]) {
     const seed = template.slides ?? [
       { layout: template.layout, title: template.title, label: template.type.toUpperCase(), caption: template.caption, art: template.art, footer: template.name.toUpperCase() },
@@ -206,7 +221,7 @@ const Aura = (() => {
       ], footer: template.name.toUpperCase() }] : []),
       { layout: 'manifesto', title: 'What comes\nnext?', label: template.id === 'blue' ? '03 / NEXT STEPS' : '02 / NEXT STEPS', caption: 'Close with a question or a clear invitation.', footer: template.name.toUpperCase() },
     ];
-    return { name: template.name, theme: template.theme, ratio: 'wide', width: 1600, height: 900, transition: 'fade', slides: seed.map(newSlide) };
+    return { name: template.name, theme: template.theme, ratio: 'wide', width: 1600, height: 900, transition: 'fade', newSlideDesign: designFrom(), slides: seed.map(newSlide) };
   }
 
   function normalizeProject(input) {
@@ -222,16 +237,17 @@ const Aura = (() => {
     const text = (value, max = 20_000) => typeof value === 'string' ? value.slice(0, max) : '';
     const slides = incoming.slides.map(item => {
       const oldColors = item.content !== undefined ? { bg: legacy.bgInner, accent: legacy.accent } : {};
-      const colors = Object.fromEntries(Object.entries({ ...oldColors, ...item.colors }).filter(([key, color]) => ['bg','ink','accent'].includes(key) && safeColor(color)));
+      const design = designFrom({ ...item, colors: { ...oldColors, ...item.colors } });
+      const pageImage = safeImage(item.pageImage) ? item.pageImage : '';
       return newSlide({
+        ...design,
         title: text(item.title, 300), label: text(item.label, 140), caption: text(item.caption, 500),
         footer: text(item.footer, 140), body: text(item.body ?? item.content, 8_000_000), notes: text(item.notes),
-        layout: own(layouts, item.layout) ? item.layout : item.content !== undefined ? 'editorial' : 'blank',
-        theme: own(palettes, item.theme) ? item.theme : '',
+        layout: item.layout === 'page' && pageImage ? 'page' : item.content !== undefined && !own(layouts, item.layout) ? 'editorial' : design.layout,
         image: safeImage(item.image) ? item.image : '', imageAlt: text(item.imageAlt, 200),
         image2: safeImage(item.image2) ? item.image2 : '', image2Alt: text(item.image2Alt, 200),
         image3: safeImage(item.image3) ? item.image3 : '', image3Alt: text(item.image3Alt, 200),
-        art: own(arts, item.art) ? item.art : 'auto', colors,
+        pageImage,
         metrics: Array.isArray(item.metrics) ? item.metrics.slice(0, 3).map(metric => ({ value: text(metric?.value, 20), label: text(metric?.label, 70) })) : [],
         chart: Array.isArray(item.chart) ? item.chart.slice(0, 5).map(bar => ({
           value: typeof bar?.value === 'number' ? String(bar.value) : text(bar?.value, 24), label: text(bar?.label, 70),
@@ -242,17 +258,22 @@ const Aura = (() => {
       name: text(incoming.name, 100) || 'Untitled deck',
       theme: own(palettes, incoming.theme) ? incoming.theme : 'signal',
       transition: own(transitions, incoming.transition) ? incoming.transition : 'fade',
-      ratio, width, height, slides,
+      ratio, width, height, newSlideDesign: designFrom(incoming.newSlideDesign ?? {}), slides,
     };
   }
 
   function slideTheme(slide, project) {
-    return { ...palettes[slide.theme || project.theme], ...slide.colors };
+    const backdrop = auraBackgrounds[slide.background];
+    const base = palettes[slide.theme || project.theme];
+    return backdrop ? { ...base, bg: backdrop.bg, accent: backdrop.accent, ink: backdrop.ink, ...slide.colors }
+      : { ...base, ...slide.colors };
   }
 
   function renderSlide(slide, project, index, options = {}) {
     const theme = slideTheme(slide, project);
-    const art = slide.art === 'auto' ? theme.art : slide.art;
+    const backdrop = auraBackgrounds[slide.background];
+    const art = slide.art === 'auto' ? (backdrop && slide.layout !== 'gallery' ? 'none' : theme.art) : slide.art;
+    const resolve = src => escape(options.resolveImage?.(src) || src);
     const lineBreaks = value => escape(value).replace(/\n/g, '<br>');
     const label = slide.label ? '<div class="slide-kicker" dir="auto">' + escape(slide.label) + '</div>' : '';
     const title = slide.title ? '<h1 dir="auto">' + lineBreaks(slide.title) + '</h1>' : '';
@@ -260,10 +281,11 @@ const Aura = (() => {
     const body = slide.body ? '<div class="slide-body">' + cleanHtml(slide.body, options.resolveImage) + '</div>' : '';
     const hasImage = safeImage(slide.image);
     const artworkFor = (src, alt, pattern) => {
-      const image = safeImage(src) ? '<img class="slide-art-img" draggable="false" src="' + escape(options.resolveImage?.(src) || src) + '" alt="' + escape(alt) + '">' : '';
+      const image = safeImage(src) ? '<img class="slide-art-img" draggable="false" src="' + resolve(src) + '" alt="' + escape(alt) + '">' : '';
       return '<div class="slide-art art-' + pattern + (image ? ' has-image' : '') + '">' + image + '</div>';
     };
     const artwork = artworkFor(slide.image, slide.imageAlt, art);
+    const fullBleedArt = backdrop ? '' : artwork;
     const background = hasImage || (slide.art !== 'auto' && slide.art !== 'none') ? artwork : '';
     const metrics = '<div class="slide-metrics">' + slide.metrics.filter(metric => metric.value || metric.label).map(metric =>
       '<div><strong>' + escape(metric.value) + '</strong><span dir="auto">' + escape(metric.label) + '</span></div>').join('') + '</div>';
@@ -274,20 +296,25 @@ const Aura = (() => {
       '%"></span></span><strong>' + escape(bar.value) + '</strong></li>').join('') + '</ul>';
     const footer = slide.footer ? '<footer class="slide-meta"><span dir="auto">' + escape(slide.footer) + '</span><span>' + pad(index + 1) + ' / ' + pad(project.slides.length) + '</span></footer>' : '';
     const treatments = {
-      cover: artwork + '<div class="slide-inner">' + label + title + caption + body + '</div>',
+      cover: fullBleedArt + '<div class="slide-inner">' + label + title + caption + body + '</div>',
       split: artwork + '<div class="slide-inner">' + label + title + caption + body + '</div>',
       quote: background + '<div class="slide-inner"><span class="quote-mark" aria-hidden="true">“</span>' + label + title + caption + body + '</div>',
       metrics: background + '<div class="slide-inner">' + label + title + caption + body + metrics + '</div>',
       editorial: artwork + '<div class="slide-inner">' + label + title + caption + body + '</div>',
       gallery: '<div class="gallery-art">' + artwork + artworkFor(slide.image2, slide.image2Alt, 'paper') + artworkFor(slide.image3, slide.image3Alt, 'mesh') + '</div><div class="slide-inner">' + label + title + caption + body + '</div>',
-      manifesto: artwork + '<div class="slide-inner">' + label + title + caption + body + '</div>',
+      manifesto: fullBleedArt + '<div class="slide-inner">' + label + title + caption + body + '</div>',
       chart: background + '<div class="slide-inner">' + label + title + caption + body + chart + '</div>',
       blank: background + '<div class="slide-inner">' + label + title + caption + body + '</div>',
+      document: background + '<div class="slide-inner">' + label + title + caption + body + '</div>',
+      page: slide.pageImage ? '<img class="slide-pdf-page" draggable="false" src="' + resolve(slide.pageImage) + '" alt="' + escape(slide.title) + '">' : '',
     };
     const shape = project.width / project.height;
     return '<article class="aura-slide layout-' + slide.layout + ' font-' + theme.font + (shape < 1.15 ? ' tall-slide' : '') + (hasImage ? ' slide-has-image' : '') +
       '" style="--slide-ratio:' + shape + ';--slide-bg:' + theme.bg + ';--slide-ink:' + theme.ink + ';--slide-accent:' + theme.accent +
-      '" aria-label="' + escape(slide.title.replace(/\n/g, ' ') || 'Slide ' + String(index + 1)) + '">' + treatments[slide.layout] + footer + '</article>';
+      '" aria-label="' + escape(slide.title.replace(/\n/g, ' ') || 'Slide ' + String(index + 1)) + '">' +
+      (backdrop ? '<div class="slide-backdrop backdrop-' + slide.background + '" aria-hidden="true">' +
+        (backdrop.image ? '<img draggable="false" src="' + resolve(backdrop.image) + '" alt="">' : '') + '</div>' : '') +
+      treatments[slide.layout] + footer + '</article>';
   }
 
   function layoutIcon(layout) {
@@ -301,9 +328,11 @@ const Aura = (() => {
       manifesto: '<path class="accent-line" d="M13 15h28m-22 6h16"/><path d="M19 29h16"/>',
       chart: '<path d="M13 10v21h30"/><path class="accent-line" d="M17 14h12m-12 6h21m-21 6h16"/>',
       blank: '<path d="M21 21h12m-6-6v12" stroke-dasharray="2 2"/>',
+      document: '<path class="accent-line" d="M10 11h23"/><path d="M10 18h34m-34 6h34m-34 6h24"/>',
+      page: '<rect x="15" y="9" width="24" height="22" rx="1"/><path d="M20 15h14m-14 5h14m-14 5h10"/>',
     };
     return '<svg class="layout-symbol" viewBox="0 0 54 40" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><rect x="1" y="2" width="52" height="36" rx="4" stroke-opacity=".48"/>' + drawings[layout] + '</svg>';
   }
 
-  return { artwork, slideLimit, palettes, layouts, templates, dimensions, transitions, arts, escape, pad, icon, layoutIcon, own, safeColor, safeLink, cleanHtml, cleanEditorFragment, newSlide, fromTemplate, normalizeProject, slideTheme, renderSlide };
+  return { artwork, slideLimit, palettes, layouts, templates, dimensions, transitions, arts, escape, pad, icon, layoutIcon, own, safeColor, safeLink, cleanHtml, cleanEditorFragment, newSlide, designFrom, fromTemplate, normalizeProject, slideTheme, renderSlide };
 })();

@@ -9,8 +9,13 @@
   <link rel="stylesheet" href="styles.css">
   <script defer src="assets/embedded.js"></script>
   <script defer src="slide-styles.js"></script>
+  <script defer src="backgrounds.js"></script>
   <script defer src="library.js"></script>
   <script defer src="outline.js"></script>
+  <script defer src="vendor/marked-18.4.1.js"></script>
+  <script defer src="document-import.js"></script>
+  <script defer src="document-panel.js"></script>
+  <script defer src="draft-storage.js"></script>
   <script defer src="presenter.js"></script>
   <script defer src="vendor/squire-2.4.11.js"></script>
   <script defer src="body-editor.js"></script>
@@ -42,6 +47,8 @@
     <span class="toolbar-divider"></span>
     <button class="tool" data-action="templates"><i data-icon="grid"></i><span>Templates</span></button>
     <button class="tool" data-action="outline"><i data-icon="outline"></i><span>Outline</span></button>
+    <button class="tool" data-action="document-import" aria-label="Import document" title="Import Markdown or PDF"><i data-icon="upload"></i><span>Import</span></button>
+    <button class="tool" data-action="backgrounds" aria-label="Backgrounds"><i data-icon="background"></i><span>Backgrounds</span></button>
     <button class="tool" data-action="image" aria-label="Image"><i data-icon="image"></i><span>Image</span></button>
     <button class="tool" data-action="deck" aria-label="Deck settings"><i data-icon="ratio"></i><span>Deck settings</span></button>
     <button class="icon-button toolbar-help" data-action="help" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><i data-icon="help"></i></button>
@@ -207,6 +214,59 @@
         <button type="button" class="button primary organizer-open" data-organizer="open">Open slide <i data-icon="right"></i></button>
       </div>
       <span class="organizer-feedback" id="organizer-feedback" role="status"></span>
+    </div>
+  </dialog>
+  <dialog id="document-dialog" class="studio-dialog wide document-dialog" aria-labelledby="document-title">
+    <div class="dialog-head">
+      <div><h2 id="document-title">Import document</h2><p>Convert a Markdown or PDF file into slides in this browser.</p></div>
+      <button type="button" class="icon-button" data-document="close" aria-label="Close import"><i data-icon="close"></i></button>
+    </div>
+    <div class="dialog-body document-workspace">
+      <div class="document-form">
+        <div id="document-drop" class="document-drop">
+          <i data-icon="upload"></i>
+          <strong id="document-filename">Drop a Markdown or PDF file here</strong>
+          <p id="document-details">.md, .markdown, or .pdf</p>
+          <button type="button" class="button" data-document="browse">Choose file</button>
+          <input id="document-file" type="file" accept=".md,.markdown,.pdf,text/markdown,application/pdf" hidden>
+        </div>
+        <div id="document-markdown-options" hidden>
+          <label class="field">Start slides at
+            <select id="document-headings">
+              <option value="">Automatic heading levels</option>
+              <option value="1">Heading 1</option>
+              <option value="2">Heading 1 and 2</option>
+              <option value="3">Heading 1 through 3</option>
+            </select>
+          </label>
+          <p class="dialog-hint">Headings and horizontal rules separate slides. Longer sections continue on additional slides.</p>
+        </div>
+        <div id="document-pdf-options" hidden>
+          <label class="field">Convert PDF as
+            <select id="document-mode">
+              <option value="image">Page images · preserve the original layout</option>
+              <option value="text">Editable text</option>
+            </select>
+          </label>
+          <label class="field">PDF pages<input type="text" id="document-pages" placeholder="All pages" aria-describedby="document-page-guide"></label>
+          <p id="document-page-guide" class="dialog-hint">Use a range such as 1–4, 8. Image-only pages stay as images in editable text mode.</p>
+        </div>
+        <label class="field">Destination
+          <select id="document-destination">
+            <option value="new">Create a new deck</option>
+            <option value="insert">After selected slide</option>
+          </select>
+        </label>
+        <button type="button" class="button" data-document="preview" disabled><i data-icon="right"></i> Preview slides</button>
+      </div>
+      <section class="document-review" aria-labelledby="document-review-title">
+        <div class="section-heading"><h3 id="document-review-title">Slide preview</h3><span id="document-count" class="pill" hidden></span></div>
+        <div id="document-preview" class="document-preview" inert></div>
+      </section>
+      <div class="document-footer">
+        <p id="document-status" class="dialog-hint" role="status"></p>
+        <button type="button" class="button primary" data-document="apply" disabled><i data-icon="check"></i><span>Create deck</span></button>
+      </div>
     </div>
   </dialog>
   <dialog id="present-dialog" class="present-dialog" aria-label="Slideshow"></dialog>

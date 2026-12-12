@@ -24,10 +24,30 @@ const auraSlideStyles = `
 .aura-slide .slide-body pre, .aura-slide .slide-body .code-block { padding: .6em .8em; border: 1px solid currentColor; border-radius: .35em; font-family: monospace; white-space: pre-wrap; }
 .aura-slide .slide-body blockquote { margin-inline: 0; padding-inline-start: .75em; border-inline-start: .15em solid var(--slide-accent); }
 .aura-slide .slide-body :is(th,td) { border: 1px solid currentColor; padding: .25em .5em; }
+.aura-slide.layout-document .slide-inner { justify-content:flex-start; inset:10% 8% 9%; }
+.aura-slide.layout-document .slide-kicker { margin-bottom:1.2cqw; }
+.aura-slide.layout-document h1 { font-size:5.5cqw; line-height:1.04; }
+.aura-slide.layout-document .slide-body { width:100%; font-size:2.05cqw; line-height:1.43; }
+.aura-slide.layout-document .slide-body > :is(p,ul,ol) { margin-block:0 .65em; }
+.aura-slide.layout-document .slide-body table { border-collapse:collapse; margin:0 0 .7em; font-size: .92em; }
+.aura-slide.layout-document .slide-body :is(h2,h3,h4) { font-size:1.12em; }
+.aura-slide.layout-document .slide-body hr { opacity:.5; }
 .aura-slide .slide-meta { position: absolute; z-index: 2; inset: auto 8% 6%; display: flex; justify-content: space-between; align-items: flex-end; gap: 2cqw; padding-top: 1.25cqw; border-top: max(1px,.11cqw) solid color-mix(in srgb, var(--slide-ink) 22%, transparent); color: color-mix(in srgb,var(--slide-ink) 65%,var(--slide-bg)); font: 700 1.03cqw/1.2 'Manrope', sans-serif; letter-spacing: .18em; text-transform: uppercase; overflow-wrap: anywhere; }
 .aura-slide .slide-meta > span:last-child { flex: none; }
 .aura-slide .slide-art { position: absolute; inset: 0; overflow: hidden; background-size: cover; pointer-events: none; }
 .aura-slide .slide-art-img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: center; }
+.slide-backdrop { position:absolute; inset:0; overflow:hidden; pointer-events:none; background-color:var(--slide-bg); }
+.slide-backdrop img { width:100%; height:100%; display:block; object-fit:cover; object-position:center; }
+.slide-backdrop:has(img)::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg,color-mix(in srgb,var(--slide-bg) 76%,transparent) 0%,color-mix(in srgb,var(--slide-bg) 65%,transparent) 58%,color-mix(in srgb,var(--slide-bg) 35%,transparent)); }
+.slide-backdrop.backdrop-grid { background-image:linear-gradient(90deg,var(--slide-bg),transparent),repeating-linear-gradient(90deg,#85b8ff36 0 1px,transparent 1px 4.4%),repeating-linear-gradient(#85b8ff36 0 1px,transparent 1px 8.2%); }
+.slide-backdrop.backdrop-dots { background-image:linear-gradient(90deg,var(--slide-bg),transparent),radial-gradient(circle at center,#d5fa735c 0 7%,transparent 13%); background-size:100% 100%,3.2cqw 3.2cqw; }
+.slide-backdrop.backdrop-dawn { background-image:radial-gradient(ellipse at 94% 22%,#e998af,transparent 59%),radial-gradient(ellipse at 92% 102%,#efaf70,transparent 61%); }
+.slide-backdrop.backdrop-lagoon { background-image:linear-gradient(95deg,var(--slide-bg),transparent 86%),radial-gradient(ellipse at 100% 78%,#329d91,transparent 70%),radial-gradient(ellipse at 78% 20%,#266278,transparent 57%); }
+.slide-backdrop.backdrop-waves { background-image:linear-gradient(90deg,var(--slide-bg) 16%,transparent 87%),repeating-radial-gradient(ellipse at 102% 107%,transparent 0 6%,#d9b2ff55 6.5% 6.9%,transparent 7.4% 11%); }
+.slide-backdrop.backdrop-ivory { background-image:repeating-linear-gradient(45deg,#8e7c5910 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,#fff8eb3a 0 1px,transparent 1px 4px); }
+.slide-backdrop.backdrop-sunset { background-image:linear-gradient(105deg,var(--slide-bg),transparent 78%),radial-gradient(ellipse at 104% 102%,#d47d64,transparent 65%),radial-gradient(ellipse at 95% 16%,#8b435e,transparent 62%); }
+.aura-slide .slide-pdf-page { position:absolute; z-index:1; inset:0; display:block; width:100%; height:100%; object-fit:contain; }
+.aura-slide.layout-page:not(:has(.slide-backdrop)) { background:#131513; }
 .aura-slide .slide-art.has-image { background: var(--slide-bg); }
 .aura-slide .art-rings:not(.has-image) {
   background: repeating-radial-gradient(ellipse at 68% 58%, transparent 0 2.7%, color-mix(in srgb,var(--slide-accent) 56%,transparent) 3% 3.45%, transparent 3.65% 5.4%),

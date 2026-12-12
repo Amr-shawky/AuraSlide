@@ -2,7 +2,7 @@
 
 const {
   slideLimit, palettes, layouts, templates, dimensions, transitions, arts, escape, pad, icon, layoutIcon,
-  own, safeColor, newSlide, fromTemplate, normalizeProject, slideTheme, renderSlide,
+  own, safeColor, newSlide, designFrom, fromTemplate, normalizeProject, slideTheme, renderSlide,
 } = Aura;
 
 const $ = selector => document.querySelector(selector);
@@ -15,6 +15,7 @@ const studioDialog = $('#studio-dialog');
 const dialogBody = $('#dialog-body');
 const bodyDialog = $('#body-dialog');
 const organizerDialog = $('#organizer-dialog');
+const documentDialog = $('#document-dialog');
 const presentDialog = $('#present-dialog');
 const notesField = $('#notes-field');
 const imageFile = $('#image-file');
@@ -40,9 +41,27 @@ let imageTarget;
 let dragId;
 let typing;
 let cleanupPlayer;
-let initialNotice;
 let saveTimer;
+let saveRevision = 0;
+let readLargeDraft = false;
 let toastTimer;
+let selectedBackdrop = '';
+let backdropCategory = 'all';
+
+const documentImporter = createDocumentImporter(documentDialog, {
+  getProject: () => project,
+  onApply(result, destination) {
+    const slides = result.slides.map(slide => newSlide({ ...project.newSlideDesign, ...slide }));
+    if (destination === 'insert') {
+      if (slides.length + project.slides.length > slideLimit) { toast('This deck has reached its slide limit.'); return; }
+      insertSlides(slides);
+    } else {
+      const canvas = result.paperSize ? { ...result.paperSize, ratio: 'custom' } : {};
+      installProject({ ...project, ...canvas, name: result.name, slides });
+    }
+    toast(slides.length + (slides.length === 1 ? ' slide imported' : ' slides imported'));
+  },
+});
 
 const organizer = createSlideOrganizer(organizerDialog, {
   getState: () => ({ project, current, canUndo: past.length > 0, canRedo: future.length > 0 }),
@@ -83,14 +102,17 @@ const style = document.createElement('style');
 style.textContent = auraSlideStyles + presenterStyles;
 document.head.append(style);
 
+function restoreDraft(saved) {
+  project = normalizeProject(saved.project);
+  current = Number.isInteger(saved.current) ? Math.max(0, Math.min(saved.current, project.slides.length - 1)) : 0;
+}
+
 try {
   const saved = JSON.parse(localStorage.getItem(storeKey));
-  if (saved) {
-    project = normalizeProject(saved.project);
-    current = Number.isInteger(saved.current) ? Math.max(0, Math.min(saved.current, project.slides.length - 1)) : 0;
-  }
+  if (!saved || saved.storage === 'indexeddb') readLargeDraft = true;
+  else restoreDraft(saved);
 } catch {
-  initialNotice = 'The previous draft could not be restored.';
+  readLargeDraft = true;
 }
 
 try {
@@ -108,23 +130,45 @@ function toast(message) {
   toastTimer = setTimeout(() => node.classList.remove('visible'), 2800);
 }
 
-function flushSave() {
+async function flushSave() {
   if (!saveTimer) return;
   clearTimeout(saveTimer);
   saveTimer = undefined;
   const status = $('#save-status');
+  const revision = saveRevision;
+  const snapshot = { project, current };
   try {
-    localStorage.setItem(storeKey, JSON.stringify({ project, current }));
-    status.innerHTML = '<i></i> Saved locally';
-    delete status.dataset.error;
+    let savedInline = false;
+    try {
+      const serialized = JSON.stringify(snapshot);
+      if (serialized.length <= 1_500_000) {
+        localStorage.setItem(storeKey, serialized);
+        savedInline = true;
+      }
+    } catch {
+      // The database is also available when the smaller store is full.
+    }
+    if (!savedInline) {
+      await AuraDrafts.write(storeKey, snapshot);
+      if (revision !== saveRevision) return;
+      try { localStorage.setItem(storeKey, '{"storage":"indexeddb"}'); }
+      catch { /* The database can still be reopened without a marker. */ }
+    }
+    if (revision === saveRevision) {
+      status.innerHTML = '<i></i> Saved locally';
+      delete status.dataset.error;
+    }
   } catch {
-    status.innerHTML = '<i></i> Local save unavailable';
-    status.dataset.error = '';
+    if (revision === saveRevision) {
+      status.innerHTML = '<i></i> Local save unavailable';
+      status.dataset.error = '';
+    }
   }
 }
 
 function queueSave() {
   clearTimeout(saveTimer);
+  saveRevision++;
   $('#save-status').innerHTML = '<i></i> Saving…';
   saveTimer = setTimeout(flushSave, 200);
 }
@@ -210,6 +254,9 @@ function renderNotes() {
 
 function renderStage() {
   mount.innerHTML = renderSlide(currentSlide(), project, current);
+  const editBody = $('.stage [data-action=edit-body]');
+  editBody.disabled = currentSlide().layout === 'page';
+  editBody.title = editBody.disabled ? 'Reimport as editable text or choose a text layout.' : 'Edit slide body · E';
   const ratio = { wide: '16:9', classic: '4:3', square: '1:1', portrait: '4:5', custom: project.width + ' × ' + project.height };
   $('#canvas-label').textContent = 'Canvas / ' + ratio[project.ratio];
   $('#stage-page').textContent = pad(current + 1) + ' / ' + pad(project.slides.length);
@@ -248,7 +295,8 @@ function heading(title, side = '') {
 }
 
 function designPanel(slide) {
-  const layoutButtons = Object.entries(layouts).map(([key, title]) =>
+  const availableLayouts = Object.entries(layouts).filter(([key]) => key !== 'page' || slide.pageImage);
+  const layoutButtons = availableLayouts.map(([key, title]) =>
     '<button class="layout-option" data-action="layout" data-value="' + key + '"' + pressed(slide.layout === key) + '>' + layoutIcon(key) + title + '</button>').join('');
   const active = slide.theme || project.theme;
   const paletteButtons = Object.entries(palettes).map(([key, palette]) => {
@@ -260,8 +308,11 @@ function designPanel(slide) {
   const gallerySlots = ['image2','image3'].map((slot, index) =>
     '<div class="inspector-actions gallery-slot">' + action('image', (slide[slot] ? 'Replace image ' : 'Add image ') + (index + 2), 'image', 'button', ' data-value="' + slot + '"') +
     (slide[slot] ? action('remove-image', 'Remove', 'trash', 'button', ' data-value="' + slot + '"') : '') + '</div>').join('');
-  return '<section class="inspector-section">' + heading('Layout', '<small>' + Object.keys(layouts).length + ' layouts</small>') +
-    '<div class="layout-grid">' + layoutButtons + '</div></section>' +
+  return '<section class="inspector-section">' + heading('Layout', '<small>' + availableLayouts.length + ' layouts</small>') +
+    '<div class="layout-grid">' + layoutButtons + '</div><div class="inspector-actions">' +
+    action('remember-design', 'Use this design for new slides', 'check') + '</div></section>' +
+    '<section class="inspector-section">' + heading('Background', action('backgrounds', 'Browse', '', 'section-link')) +
+    '<p class="content-hint">' + escape(auraBackgrounds[slide.background]?.name || 'Theme color') + '</p></section>' +
     '<section class="inspector-section">' + heading('Slide theme', '<small>' + escape(palettes[active].name) + '</small>') +
     '<div class="palette-grid">' + paletteButtons + '</div><div class="inspector-actions">' +
     action('use-deck-theme', 'Use deck theme', '', 'button', slide.theme || Object.keys(slide.colors).length ? '' : ' disabled') +
@@ -337,6 +388,7 @@ function showPanel(name, focusField = '') {
 }
 
 function openBodyEditor(mode) {
+  if (currentSlide().layout === 'page') { toast('Choose a text layout or reimport this PDF as editable text.'); return; }
   bodyEditor.open(currentSlide(), textOf(currentSlide()), mode);
 }
 
@@ -344,7 +396,7 @@ function insertSlide() {
   if (project.slides.length >= slideLimit) { toast('This deck has reached ' + slideLimit + ' slides.'); return; }
   const slides = project.slides.slice();
   const index = current + 1;
-  slides.splice(index, 0, newSlide({ title: 'Untitled slide', layout: 'blank' }));
+  slides.splice(index, 0, newSlide({ ...project.newSlideDesign, title: 'Untitled slide' }));
   commit({ ...project, slides }, index);
   refresh();
   $('.slide-item.current').scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -407,6 +459,7 @@ function showTemplates() {
   openDialog('Template gallery', 'Start with an editable design.', '<div class="template-search">' + i('search') +
     '<input id="template-search" type="search" placeholder="Search by name or category" aria-label="Search templates"></div><div class="template-grid" id="template-grid"></div>' +
     '<div class="dialog-actions">' + action('blank-deck', 'Start blank', 'plus') + action('outline', 'Build from outline', 'outline') +
+    action('document-import', 'Import document', 'upload') +
     action('import', 'Open project', 'folder') + '</div>', true);
   renderTemplates('');
   $('#template-search').focus();
@@ -419,6 +472,66 @@ function renderTemplates(query) {
     return '<button class="template-card" data-action="use-template" data-value="' + template.id + '"><span class="template-preview" aria-hidden="true" inert>' +
       renderSlide(sample.slides[0], sample, 0) + '</span><span class="template-copy">' + escape(template.name) + '<small>' + escape(template.type) + '</small></span></button>';
   }).join('') || '<p class="dialog-hint">No matching templates.</p>';
+}
+
+function showBackgrounds() {
+  selectedBackdrop = currentSlide().background;
+  backdropCategory = 'all';
+  openDialog('Background library', 'Preview a background for this slide or save the full design for new slides.', `
+    <div class="backdrop-browser">
+      <div class="backdrop-workbench">
+        <section aria-label="Available backgrounds">
+          <div class="backdrop-filter" role="group" aria-label="Background type">
+            ${[['all','All'], ['images','Images'], ['patterns','Patterns']].map(([key, label]) =>
+              action('background-filter', label, '', 'button', ' data-value="' + key + '"' + pressed(key === 'all'))).join('')}
+          </div>
+          <div id="backdrop-grid" class="backdrop-grid"></div>
+        </section>
+        <section class="backdrop-review" aria-labelledby="backdrop-review-title">
+          <div class="section-heading"><h3 id="backdrop-review-title">Slide preview</h3><span id="backdrop-name" class="pill"></span></div>
+          <div id="backdrop-preview" class="document-preview backdrop-preview" inert></div>
+        </section>
+      </div>
+      <div class="backdrop-footer">
+        <p class="dialog-hint">New slides currently use ${escape(layouts[project.newSlideDesign.layout])} · ${escape(auraBackgrounds[project.newSlideDesign.background]?.name ?? 'Theme color')}.</p>
+        ${action('apply-background', 'Apply to slide')}
+        ${action('default-background', 'Apply & use for new slides', 'check', 'button primary')}
+      </div>
+    </div>`, true);
+  renderBackgrounds();
+}
+
+function renderBackgrounds() {
+  const slide = currentSlide();
+  const selected = auraBackgrounds[selectedBackdrop];
+  const options = [['', { name: 'Theme color', bg: palettes[slide.theme || project.theme].bg }], ...Object.entries(auraBackgrounds)];
+  const visible = options.filter(([key, option]) => backdropCategory === 'all' ||
+    (key && (backdropCategory === 'images' ? Boolean(option.image) : !option.image)));
+  $('#backdrop-grid').innerHTML = visible.map(([key, option]) =>
+    '<button class="backdrop-card" type="button" data-action="choose-background" data-value="' + key + '"' + pressed(key === selectedBackdrop) + '>' +
+    '<span class="backdrop-swatch" aria-hidden="true" style="--slide-bg:' + option.bg + '"><span class="slide-backdrop backdrop-' + key + '">' +
+    (option.image ? '<img src="' + escape(option.image) + '" alt="">' : '') + '</span></span><span>' + escape(option.name) + '</span></button>').join('');
+  for (const button of dialogBody.querySelectorAll('[data-action=background-filter]')) {
+    button.setAttribute('aria-pressed', button.dataset.value === backdropCategory);
+  }
+  $('#backdrop-name').textContent = selected?.name ?? 'Theme color';
+  const width = Math.min(100, project.width / project.height * 56.25);
+  $('#backdrop-preview').innerHTML = '<div class="backdrop-preview-frame" style="width:' + width + '%">' +
+    renderSlide({ ...slide, background: selectedBackdrop }, project, current) + '</div>';
+}
+
+function applyBackground(asDefault) {
+  const slide = { ...currentSlide(), background: selectedBackdrop };
+  if (asDefault) {
+    const slides = project.slides.slice();
+    slides[current] = slide;
+    commit({ ...project, slides, newSlideDesign: designFrom(slide) });
+  } else {
+    updateSlide({ background: selectedBackdrop });
+  }
+  studioDialog.close();
+  refresh();
+  toast(asDefault ? 'Background applied. New slides will use this design.' : 'Background applied');
 }
 
 function installProject(replacement) {
@@ -547,7 +660,7 @@ function renderOutline() {
   layoutField.hidden = !section;
   if (section) {
     const layout = selectedOutlineLayout(section);
-    const draft = newSlide(AuraOutline.build(section, layout));
+    const draft = newSlide({ ...project.newSlideDesign, ...AuraOutline.build(section, layout) });
     const baseWidth = Math.min(100, project.width / project.height * 52);
     preview.innerHTML = '<div class="outline-slide-frame" style="width:' + baseWidth + '%">' +
       renderSlide(draft, { ...project, slides: sections }, selected) + '</div>';
@@ -577,7 +690,7 @@ function applyOutline() {
   const sections = outline.sections;
   const insertAfter = outline.destination === 'insert';
   if (!sections.length || sections.length + (insertAfter ? project.slides.length : 0) > slideLimit) return;
-  const slides = sections.map(section => newSlide(AuraOutline.build(section, selectedOutlineLayout(section))));
+  const slides = sections.map(section => newSlide({ ...project.newSlideDesign, ...AuraOutline.build(section, selectedOutlineLayout(section)) }));
   if (insertAfter) {
     insertSlides(slides);
     toast(slides.length + (slides.length === 1 ? ' slide added from outline' : ' slides added from outline'));
@@ -606,6 +719,8 @@ function showDeckSettings() {
     '<label class="field">Height (px)<input type="number" data-deck="height" min="160" max="8000" value="' + project.height + '"></label></div>' +
     select('Base theme', 'theme', Object.fromEntries(Object.entries(palettes).map(([key, value]) => [key, value.name]))) +
     select('Slide transition', 'transition', transitions) +
+    '<p class="dialog-hint">New slides use ' + escape(layouts[project.newSlideDesign.layout]) + ' · ' +
+    escape(auraBackgrounds[project.newSlideDesign.background]?.name ?? 'Theme color') + '.</p>' +
     '<div class="dialog-actions">' + action('close-dialog', 'Done', 'check', 'button primary') + '</div>');
 }
 
@@ -818,6 +933,24 @@ function handleAction(button) {
     case 'edit-body': openBodyEditor(); break;
     case 'edit-body-source': openBodyEditor('source'); break;
     case 'templates': showTemplates(); break;
+    case 'document-import':
+      if (studioDialog.open) studioDialog.close();
+      documentImporter.open();
+      break;
+    case 'backgrounds': showBackgrounds(); break;
+    case 'background-filter': backdropCategory = value; renderBackgrounds(); break;
+    case 'choose-background':
+      selectedBackdrop = value;
+      renderBackgrounds();
+      $('#backdrop-grid [aria-pressed=true]')?.focus({ preventScroll: true });
+      break;
+    case 'apply-background': applyBackground(false); break;
+    case 'default-background': applyBackground(true); break;
+    case 'remember-design':
+      commit({ ...project, newSlideDesign: designFrom(currentSlide()) });
+      renderHistory();
+      toast('New slides will use this design.');
+      break;
     case 'outline': showOutline(); break;
     case 'outline-example': {
       const source = $('#outline-source');
@@ -925,7 +1058,7 @@ projectFile.addEventListener('change', async () => {
   const file = projectFile.files[0];
   projectFile.value = '';
   if (!file) return;
-  if (file.size > 25 * 1024 * 1024) { toast('Choose a project under 25 MB.'); return; }
+  if (file.size > 200 * 1024 * 1024) { toast('Choose a project under 200 MB.'); return; }
   try {
     const replacement = normalizeProject(JSON.parse(await file.text()));
     openDialog('Open project', replacement.name, '<p class="dialog-hint">You can undo this to return to your current deck.</p><div class="dialog-actions"></div>');
@@ -977,7 +1110,7 @@ document.addEventListener('keydown', event => {
     }
     return;
   }
-  if (presentDialog.open || studioDialog.open || bodyDialog.open || organizerDialog.open || event.altKey || event.isComposing) return;
+  if (presentDialog.open || studioDialog.open || bodyDialog.open || organizerDialog.open || documentDialog.open || event.altKey || event.isComposing) return;
   const key = event.key.toLowerCase();
   if ((event.ctrlKey || event.metaKey) && key === 'z') {
     event.preventDefault();
@@ -1008,4 +1141,8 @@ document.addEventListener('keydown', event => {
 
 new ResizeObserver(resizeCanvas).observe(viewport);
 refresh();
-if (initialNotice) toast(initialNotice);
+if (readLargeDraft) AuraDrafts.read(storeKey).then(saved => {
+  if (saved && saveRevision === 0) { restoreDraft(saved); refresh(); }
+}).catch(() => {
+  // Small drafts can still use local storage when IndexedDB is unavailable.
+});

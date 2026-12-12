@@ -891,6 +891,10 @@ kbd {
 .studio-dialog.organizer-dialog {
   width: min(1110px, calc(100% - 26px));
 }
+.studio-dialog.document-dialog,
+.studio-dialog.wide:has(.backdrop-browser) {
+  width: min(1050px, calc(100% - 26px));
+}
 dialog::backdrop {
   background: #090c09c9;
   backdrop-filter: blur(4px);
@@ -920,6 +924,186 @@ dialog::backdrop {
 }
 .dialog-body {
   padding: 17px 23px 22px;
+}
+.document-workspace,
+.backdrop-workbench {
+  display: grid;
+  grid-template-columns: minmax(240px, .77fr) minmax(0, 1.23fr);
+  gap: 18px 22px;
+}
+.backdrop-workbench {
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+}
+.document-form > :not(:last-child) {
+  margin-bottom: 13px;
+}
+.document-drop {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  padding: 16px 10px;
+  border: 1px dashed #556749;
+  border-radius: 8px;
+  background: #20291d;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.document-drop.is-dropping {
+  border-color: var(--lime);
+  background: #303e24;
+}
+.document-drop > i {
+  color: var(--lime);
+}
+.document-drop p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.document-drop .button {
+  margin-top: 3px;
+  min-height: 30px;
+}
+.document-review .section-heading,
+.backdrop-review .section-heading {
+  min-height: 31px;
+  margin-bottom: 7px;
+}
+.document-review .pill,
+.backdrop-review .pill {
+  padding: 2px 7px;
+}
+.document-preview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 9px;
+  min-height: 170px;
+  max-height: 58svh;
+  overflow: auto;
+  padding: 11px;
+  border: 1px solid #3a4434;
+  border-radius: 8px;
+  background: radial-gradient(circle, #363f31 1px, transparent 1.15px) center / 15px 15px, #141914;
+}
+.document-frame {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid #505d48;
+  border-radius: 5px;
+  background: #141713;
+}
+.document-card small {
+  display: block;
+  overflow: hidden;
+  margin-top: 4px;
+  color: #d3ddcf;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+}
+.document-empty,
+.document-more {
+  grid-column: 1 / -1;
+  align-self: center;
+  padding: 20px 6px;
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 11px;
+}
+.document-empty svg {
+  width: 27px;
+  height: 27px;
+  color: var(--lime);
+}
+.document-footer,
+.backdrop-footer {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+.document-footer .dialog-hint,
+.backdrop-footer .dialog-hint {
+  flex: 1 1 200px;
+  margin: 0;
+}
+#document-status[data-error] {
+  color: #ffc8b7;
+}
+.backdrop-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.backdrop-filter .button {
+  min-height: 30px;
+  font-size: 11px;
+}
+.backdrop-filter .button[aria-pressed="true"] {
+  border-color: #728c49;
+  color: var(--lime);
+  background: #293721;
+}
+.backdrop-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 2px;
+}
+.backdrop-card {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 4px 5px;
+  border: 1px solid #374331;
+  border-radius: 6px;
+  background: #222920;
+  text-align: start;
+  font-size: 10px;
+}
+.backdrop-card:hover {
+  border-color: #859677;
+}
+.backdrop-card[aria-pressed="true"] {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+.backdrop-swatch {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 8;
+  overflow: hidden;
+  border-radius: 4px;
+  container-type: inline-size;
+}
+.backdrop-swatch .slide-backdrop:has(img)::after {
+  opacity: .1;
+}
+.backdrop-preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+}
+.backdrop-preview-frame {
+  overflow: hidden;
+  border: 1px solid #59664e;
+  border-radius: 5px;
+  box-shadow: 0 14px 28px #0007;
+}
+.backdrop-footer {
+  margin-top: 17px;
 }
 .organizer-tools {
   display: flex;
@@ -1815,11 +1999,23 @@ dialog::backdrop {
 }
 @media (max-width: 425px) {
   .tool[data-action="deck"] span,
+  .tool[data-action="backgrounds"] span,
   .tool[data-action="image"] span {
     display: none;
   }
 }
 @media (max-width: 710px) {
+  .document-workspace,
+  .backdrop-workbench {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 13px;
+  }
+  .backdrop-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .document-preview {
+    max-height: none;
+  }
   .organizer-grid {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 134px), 1fr));
     gap: 7px;
